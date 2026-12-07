@@ -16,6 +16,8 @@ env:
   # Solo para compilar y generar tipos; no se conecta a ninguna base real.
   DATABASE_URL: postgresql://tiza_app:tiza_app@localhost:5432/tiza?schema=public
   MIGRATION_DATABASE_URL: postgresql://tiza:tiza@localhost:5432/tiza?schema=public
+  BETTER_AUTH_SECRET: ci-solo-para-compilar-no-es-un-secreto-real
+  BETTER_AUTH_URL: http://localhost:3000
 
 jobs:
   checks:
