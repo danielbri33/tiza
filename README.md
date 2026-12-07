@@ -2,7 +2,7 @@
 
 Agenda, cobranza y liquidación de profesores para academias de reforzamiento y PAES en Chile.
 
-> En construcción · Fase 0 (base del proyecto). Especificación: [`docs/SPEC.md`](docs/SPEC.md).
+> En construcción · Fase 1 (modelo de datos, multi-tenant y seed). Especificación: [`docs/SPEC.md`](docs/SPEC.md).
 
 ## Requisitos
 
@@ -15,7 +15,8 @@ Agenda, cobranza y liquidación de profesores para academias de reforzamiento y 
 pnpm install
 cp .env.example .env
 docker compose up -d     # Postgres 17 en el puerto 5433
-pnpm db:migrate
+pnpm db:migrate         # tablas, RLS, restricciones y triggers
+pnpm db:seed            # datos de demo (Academia Cumbre)
 pnpm dev                 # http://localhost:3000
 ```
 
@@ -30,6 +31,12 @@ pnpm dev                 # http://localhost:3000
 | `pnpm test:int`                                       | Tests de integración con Postgres real (Testcontainers, requiere Docker) |
 | `pnpm test:e2e`                                       | Tests end-to-end (Playwright)                                            |
 | `pnpm db:migrate` · `pnpm db:seed` · `pnpm db:studio` | Migraciones, datos de demo y explorador de Prisma                        |
+
+## Base de datos
+
+- **Multi-tenant con RLS:** cada tabla de negocio tiene `organization_id` y una política de Row-Level Security. La app se conecta como `tiza_app` (`DATABASE_URL`), que no es dueño de las tablas, y cada transacción fija el espacio con `withOrg(orgId, fn)` (`src/lib/db.ts`).
+- **Migraciones y seed** corren como dueño (`MIGRATION_DATABASE_URL`).
+- **Garantías en la base:** sin dobles reservas por profe (`EXCLUDE` con btree_gist), ledger que suma cero y no se edita, liquidaciones aprobadas inmutables. Ver `prisma/migrations/`.
 
 ## Estructura
 
