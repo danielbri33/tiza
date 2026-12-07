@@ -1,4 +1,14 @@
-// Schema de Tiza. El modelo real llega en la Fase 1 (sección 8 de docs/SPEC.md).
+// Schema de Tiza · ver sección 8 de docs/SPEC.md
+//
+// Convenciones:
+// - Tablas y columnas en snake_case (@@map / @map); en TypeScript, camelCase.
+// - IDs UUID. Montos en CLP enteros (Int). Porcentajes en puntos base (1525 = 15,25 %).
+// - Instantes en timestamptz (UTC). Fechas de calendario (vencimientos, inicio) en date.
+// - Toda tabla de negocio lleva organization_id y está protegida con RLS
+//   (ver la migración manual `rls`). Las únicas tablas globales son
+//   users, holidays y withholding_rates.
+// - Lo que Prisma no sabe expresar (RLS, EXCLUDE, CHECK, triggers) vive en
+//   migraciones SQL escritas a mano.
 
 generator client {
   provider = "prisma-client"
@@ -9,12 +19,1295 @@ datasource db {
   provider = "postgresql"
 }
 
-/// Modelo temporal solo para comprobar que Prisma está conectado.
-/// Se elimina en la Fase 1.
-model HealthCheck {
-  id        Int      @id @default(autoincrement())
-  note      String
+// ───────────────────────────── Enums ─────────────────────────────
+
+enum OrgKind {
+  academy
+  independent
+
+  @@map("org_kind")
+}
+
+enum MemberRole {
+  owner
+  admin
+  teacher
+  guardian
+  student
+
+  @@map("member_role")
+}
+
+enum Modality {
+  in_person
+  online
+
+  @@map("modality")
+}
+
+enum PlanKind {
+  monthly
+  package
+  single
+
+  @@map("plan_kind")
+}
+
+enum LessonKind {
+  group
+  individual
+
+  @@map("lesson_kind")
+}
+
+enum EnrollmentStatus {
+  active
+  paused
+  ended
+
+  @@map("enrollment_status")
+}
+
+enum LessonStatus {
+  scheduled
+  completed
+  cancelled_in_time
+  cancelled_late
+  cancelled_by_teacher
+
+  @@map("lesson_status")
+}
+
+enum LessonSource {
+  recurring
+  booking
+  makeup
+
+  @@map("lesson_source")
+}
+
+enum AttendanceStatus {
+  pending
+  present
+  absent_notice
+  absent_no_notice
+
+  @@map("attendance_status")
+}
+
+enum MakeupReason {
+  teacher_cancelled
+  cancelled_in_time
+
+  @@map("makeup_reason")
+}
+
+enum SlotHoldStatus {
+  active
+  confirmed
+  expired
+  released
+
+  @@map("slot_hold_status")
+}
+
+enum AvailabilityExceptionKind {
+  unavailable
+  extra
+
+  @@map("availability_exception_kind")
+}
+
+enum ChargeKind {
+  monthly
+  package
+  single
+  other
+
+  @@map("charge_kind")
+}
+
+enum PaymentMethod {
+  mercadopago
+  transfer
+
+  @@map("payment_method")
+}
+
+enum PaymentStatus {
+  pending
+  pending_reconciliation
+  approved
+  rejected
+  refunded
+  cancelled
+
+  @@map("payment_status")
+}
+
+enum WebhookStatus {
+  received
+  processed
+  failed
+
+  @@map("webhook_status")
+}
+
+enum RefundStatus {
+  requested
+  approved
+  rejected
+  completed
+
+  @@map("refund_status")
+}
+
+enum PayrollPeriodStatus {
+  open
+  closed
+
+  @@map("payroll_period_status")
+}
+
+enum PayrollRunStatus {
+  draft
+  in_review
+  approved
+  paid
+
+  @@map("payroll_run_status")
+}
+
+enum PayrollLineRule {
+  lesson_completed
+  student_no_show
+  late_cancellation
+
+  @@map("payroll_line_rule")
+}
+
+enum ObjectionStatus {
+  open
+  answered
+  resolved
+
+  @@map("objection_status")
+}
+
+enum NoteVisibility {
+  staff_only
+  guardians_and_students
+
+  @@map("note_visibility")
+}
+
+enum SubmissionStatus {
+  pending
+  submitted
+  graded
+  missing
+
+  @@map("submission_status")
+}
+
+enum MaterialKind {
+  file
+  link
+
+  @@map("material_kind")
+}
+
+enum ReportStatus {
+  generated
+  sent
+  failed
+
+  @@map("report_status")
+}
+
+enum OutboxStatus {
+  pending
+  published
+  failed
+
+  @@map("outbox_status")
+}
+
+enum SheetWriter {
+  app
+  sheet
+
+  @@map("sheet_writer")
+}
+
+enum ImportJobStatus {
+  pending
+  previewed
+  committed
+  failed
+
+  @@map("import_job_status")
+}
+
+// ─────────────────────────── Identidad ───────────────────────────
+
+/// Persona. Global: puede pertenecer a varios espacios (sin RLS).
+/// Las tablas de sesión y cuentas de Better Auth llegan en la Fase 2.
+model User {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name      String
+  email     String    @unique
+  phone     String?
+  birthDate DateTime? @map("birth_date") @db.Date
+  /// Opcional: solo para profes (liquidación). Ley 21.719: minimización.
+  rut       String?
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  memberships         Membership[]
+  teachers            Teacher[]
+  students            Student[]
+  guardians           Guardian[]
+  consentsGranted     Consent[]
+  invitationsSent     Invitation[]
+  attendanceMarked    LessonAttendee[]
+  lessonEvents        LessonEvent[]
+  paymentsReconciled  Payment[]
+  refundsRequested    Refund[]            @relation("RefundRequestedBy")
+  refundsApproved     Refund[]            @relation("RefundApprovedBy")
+  payrollRunsPrepared PayrollRun[]        @relation("PayrollPreparedBy")
+  payrollRunsApproved PayrollRun[]        @relation("PayrollApprovedBy")
+  payrollAdjustments  PayrollAdjustment[]
+  objectionsResolved  PayrollObjection[]
+  lessonNotes         LessonNote[]
+  submissionsGraded   Submission[]
+  files               File[]
+  reportsGenerated    MonthlyReport[]
+  notifications       Notification[]
+  auditEntries        AuditLog[]
+  importJobs          ImportJob[]
+
+  @@map("users")
+}
+
+/// Espacio: una academia o un profe independiente.
+model Organization {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  slug      String   @unique
+  name      String
+  kind      OrgKind
+  address   String?
+  timezone  String   @default("America/Santiago")
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  @@map("health_checks")
+  settings               OrgSettings?
+  memberships            Membership[]
+  invitations            Invitation[]
+  consents               Consent[]
+  teachers               Teacher[]
+  students               Student[]
+  guardians              Guardian[]
+  studentGuardians       StudentGuardian[]
+  subjects               Subject[]
+  groups                 Group[]
+  plans                  Plan[]
+  discounts              Discount[]
+  studentDiscounts       StudentDiscount[]
+  teacherRates           TeacherRate[]
+  availabilityRules      AvailabilityRule[]
+  availabilityExceptions AvailabilityException[]
+  enrollments            Enrollment[]
+  packages               Package[]
+  lessons                Lesson[]
+  lessonAttendees        LessonAttendee[]
+  lessonEvents           LessonEvent[]
+  makeups                Makeup[]
+  slotHolds              SlotHold[]
+  journalEntries         JournalEntry[]
+  journalLines           JournalLine[]
+  charges                Charge[]
+  payments               Payment[]
+  webhookEvents          WebhookEvent[]
+  refunds                Refund[]
+  payrollPeriods         PayrollPeriod[]
+  payrollRuns            PayrollRun[]
+  payrollLines           PayrollLine[]
+  payrollAdjustments     PayrollAdjustment[]
+  payrollObjections      PayrollObjection[]
+  lessonNotes            LessonNote[]
+  assignments            Assignment[]
+  submissions            Submission[]
+  materials              Material[]
+  files                  File[]
+  monthlyReports         MonthlyReport[]
+  notifications          Notification[]
+  auditLog               AuditLog[]
+  outboxEvents           OutboxEvent[]
+  sheetConnections       SheetConnection[]
+  sheetRowLinks          SheetRowLink[]
+  importJobs             ImportJob[]
+
+  @@map("organizations")
+}
+
+/// Plazos y reglas configurables por espacio (sección 3 de la SPEC).
+model OrgSettings {
+  organizationId            String  @id @map("organization_id") @db.Uuid
+  cancellationWindowHours   Int     @default(24) @map("cancellation_window_hours")
+  makeupValidityDays        Int     @default(30) @map("makeup_validity_days")
+  slotHoldMinutes           Int     @default(10) @map("slot_hold_minutes")
+  attendanceEditWindowHours Int     @default(48) @map("attendance_edit_window_hours")
+  monthlyChargeDay          Int     @default(1) @map("monthly_charge_day")
+  monthlyDueDay             Int     @default(5) @map("monthly_due_day")
+  consecutiveAbsencesAlert  Int     @default(2) @map("consecutive_absences_alert")
+  /// Días de deuda vencida tras los que se bloquean reservas. null = sin bloqueo.
+  blockBookingOverdueDays   Int?    @map("block_booking_overdue_days")
+  payTeacherOnNoShow        Boolean @default(true) @map("pay_teacher_on_no_show")
+  payTeacherOnLateCancel    Boolean @default(true) @map("pay_teacher_on_late_cancel")
+  transferInstructions      String? @map("transfer_instructions")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@map("org_settings")
+}
+
+/// Rol de una persona en un espacio. Una persona puede tener varios roles.
+model Membership {
+  id             String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String     @map("organization_id") @db.Uuid
+  userId         String     @map("user_id") @db.Uuid
+  role           MemberRole
+  createdAt      DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, userId, role])
+  @@index([userId])
+  @@map("memberships")
+}
+
+/// Invitación de un solo uso. Se guarda solo el hash del token.
+model Invitation {
+  id             String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String     @map("organization_id") @db.Uuid
+  email          String
+  role           MemberRole
+  tokenHash      String     @unique @map("token_hash")
+  expiresAt      DateTime   @map("expires_at") @db.Timestamptz(3)
+  acceptedAt     DateTime?  @map("accepted_at") @db.Timestamptz(3)
+  invitedById    String     @map("invited_by") @db.Uuid
+  createdAt      DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  invitedBy    User         @relation(fields: [invitedById], references: [id])
+
+  @@index([organizationId])
+  @@map("invitations")
+}
+
+/// Consentimiento del apoderado para un alumno menor (Ley 21.719).
+model Consent {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId  String   @map("organization_id") @db.Uuid
+  studentId       String   @map("student_id") @db.Uuid
+  grantedByUserId String   @map("granted_by_user_id") @db.Uuid
+  policyVersion   String   @map("policy_version")
+  grantedAt       DateTime @map("granted_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  student      Student      @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  grantedBy    User         @relation(fields: [grantedByUserId], references: [id])
+
+  @@index([organizationId, studentId])
+  @@map("consents")
+}
+
+// ──────────────────────────── Personas ────────────────────────────
+
+model Teacher {
+  id                  String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId      String   @map("organization_id") @db.Uuid
+  userId              String   @map("user_id") @db.Uuid
+  displayName         String   @map("display_name")
+  bio                 String?
+  defaultHourlyRate   Int      @map("default_hourly_rate")
+  googleMeetConnected Boolean  @default(false) @map("google_meet_connected")
+  fixedMeetingUrl     String?  @map("fixed_meeting_url")
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization           Organization            @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user                   User                    @relation(fields: [userId], references: [id])
+  rates                  TeacherRate[]
+  availabilityRules      AvailabilityRule[]
+  availabilityExceptions AvailabilityException[]
+  groups                 Group[]
+  packages               Package[]
+  lessons                Lesson[]
+  slotHolds              SlotHold[]
+  payrollRuns            PayrollRun[]
+  objections             PayrollObjection[]
+  assignments            Assignment[]
+  materials              Material[]
+
+  @@unique([organizationId, userId])
+  @@map("teachers")
+}
+
+model Student {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
+  level          String?
+  isMinor        Boolean  @map("is_minor")
+  school         String?
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization   Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user           User              @relation(fields: [userId], references: [id])
+  guardians      StudentGuardian[]
+  discounts      StudentDiscount[]
+  consents       Consent[]
+  enrollments    Enrollment[]
+  packages       Package[]
+  attendances    LessonAttendee[]
+  makeups        Makeup[]
+  slotHolds      SlotHold[]
+  journalEntries JournalEntry[]
+  charges        Charge[]
+  payments       Payment[]
+  assignments    Assignment[]
+  submissions    Submission[]
+  materials      Material[]
+  monthlyReports MonthlyReport[]
+
+  @@unique([organizationId, userId])
+  @@map("students")
+}
+
+model Guardian {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User              @relation(fields: [userId], references: [id])
+  students     StudentGuardian[]
+  payments     Payment[]
+
+  @@unique([organizationId, userId])
+  @@map("guardians")
+}
+
+/// Un alumno tiene hasta 2 apoderados; exactamente uno es el responsable de pago
+/// (índice único parcial en la migración `constraints`).
+model StudentGuardian {
+  organizationId String  @map("organization_id") @db.Uuid
+  studentId      String  @map("student_id") @db.Uuid
+  guardianId     String  @map("guardian_id") @db.Uuid
+  relationship   String
+  isPayer        Boolean @default(false) @map("is_payer")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  student      Student      @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  guardian     Guardian     @relation(fields: [guardianId], references: [id], onDelete: Cascade)
+
+  @@id([studentId, guardianId])
+  @@index([guardianId])
+  @@map("student_guardians")
+}
+
+// ──────────────────────────── Catálogo ────────────────────────────
+
+model Subject {
+  id             String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String @map("organization_id") @db.Uuid
+  name           String
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  groups       Group[]
+  lessons      Lesson[]
+
+  @@unique([organizationId, name])
+  @@map("subjects")
+}
+
+/// Grupo con horario fijo. weekly_slots: [{ weekday: 0-6 (0 = lunes), start_local: "17:00" }].
+model Group {
+  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId  String    @map("organization_id") @db.Uuid
+  name            String
+  teacherId       String    @map("teacher_id") @db.Uuid
+  subjectId       String    @map("subject_id") @db.Uuid
+  capacity        Int
+  durationMinutes Int       @map("duration_minutes")
+  modality        Modality
+  weeklySlots     Json      @map("weekly_slots")
+  validFrom       DateTime  @map("valid_from") @db.Date
+  validUntil      DateTime? @map("valid_until") @db.Date
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  teacher      Teacher      @relation(fields: [teacherId], references: [id])
+  subject      Subject      @relation(fields: [subjectId], references: [id])
+  enrollments  Enrollment[]
+  lessons      Lesson[]
+  assignments  Assignment[]
+  materials    Material[]
+
+  @@map("groups")
+}
+
+model Plan {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  name           String
+  kind           PlanKind
+  price          Int
+  /// Solo planes mensuales.
+  lessonsPerWeek Int?     @map("lessons_per_week")
+  /// Solo paquetes: créditos en minutos y días de vigencia.
+  creditsMinutes Int?     @map("credits_minutes")
+  validityDays   Int?     @map("validity_days")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  enrollments  Enrollment[]
+  packages     Package[]
+
+  @@map("plans")
+}
+
+model Discount {
+  id             String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String @map("organization_id") @db.Uuid
+  name           String
+  percentBp      Int    @map("percent_bp")
+
+  organization Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  students     StudentDiscount[]
+
+  @@map("discounts")
+}
+
+model StudentDiscount {
+  organizationId String @map("organization_id") @db.Uuid
+  studentId      String @map("student_id") @db.Uuid
+  discountId     String @map("discount_id") @db.Uuid
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  student      Student      @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  discount     Discount     @relation(fields: [discountId], references: [id], onDelete: Cascade)
+
+  @@id([studentId, discountId])
+  @@map("student_discounts")
+}
+
+/// Excepción a la tarifa por defecto del profe, según el tipo de clase.
+model TeacherRate {
+  id             String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String     @map("organization_id") @db.Uuid
+  teacherId      String     @map("teacher_id") @db.Uuid
+  lessonKind     LessonKind @map("lesson_kind")
+  hourlyRate     Int        @map("hourly_rate")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  teacher      Teacher      @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+
+  @@unique([teacherId, lessonKind])
+  @@map("teacher_rates")
+}
+
+// ───────────────────────────── Agenda ─────────────────────────────
+
+/// Disponibilidad semanal del profe en hora local del espacio.
+model AvailabilityRule {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  teacherId      String    @map("teacher_id") @db.Uuid
+  /// 0 = lunes … 6 = domingo.
+  weekday        Int
+  startLocal     DateTime  @map("start_local") @db.Time(0)
+  endLocal       DateTime  @map("end_local") @db.Time(0)
+  validFrom      DateTime? @map("valid_from") @db.Date
+  validUntil     DateTime? @map("valid_until") @db.Date
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  teacher      Teacher      @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+
+  @@index([teacherId])
+  @@map("availability_rules")
+}
+
+model AvailabilityException {
+  id             String                    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String                    @map("organization_id") @db.Uuid
+  teacherId      String                    @map("teacher_id") @db.Uuid
+  kind           AvailabilityExceptionKind
+  startsAt       DateTime                  @map("starts_at") @db.Timestamptz(3)
+  endsAt         DateTime                  @map("ends_at") @db.Timestamptz(3)
+  reason         String?
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  teacher      Teacher      @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+
+  @@index([teacherId, startsAt])
+  @@map("availability_exceptions")
+}
+
+/// Feriados de Chile. Global (sin RLS).
+model Holiday {
+  date DateTime @id @db.Date
+  name String
+
+  @@map("holidays")
+}
+
+model Enrollment {
+  id             String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String           @map("organization_id") @db.Uuid
+  studentId      String           @map("student_id") @db.Uuid
+  groupId        String           @map("group_id") @db.Uuid
+  planId         String           @map("plan_id") @db.Uuid
+  startsOn       DateTime         @map("starts_on") @db.Date
+  endsOn         DateTime?        @map("ends_on") @db.Date
+  status         EnrollmentStatus @default(active)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  student      Student      @relation(fields: [studentId], references: [id])
+  group        Group        @relation(fields: [groupId], references: [id])
+  plan         Plan         @relation(fields: [planId], references: [id])
+  charges      Charge[]
+
+  @@index([groupId])
+  @@index([studentId])
+  @@map("enrollments")
+}
+
+/// Paquete de créditos en minutos. Lo usado se calcula desde las clases.
+model Package {
+  id                  String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId      String   @map("organization_id") @db.Uuid
+  studentId           String   @map("student_id") @db.Uuid
+  planId              String   @map("plan_id") @db.Uuid
+  teacherId           String?  @map("teacher_id") @db.Uuid
+  purchasedOn         DateTime @map("purchased_on") @db.Date
+  creditsMinutesTotal Int      @map("credits_minutes_total")
+  expiresOn           DateTime @map("expires_on") @db.Date
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  student      Student      @relation(fields: [studentId], references: [id])
+  plan         Plan         @relation(fields: [planId], references: [id])
+  teacher      Teacher?     @relation(fields: [teacherId], references: [id])
+  lessons      Lesson[]
+  charges      Charge[]
+
+  @@index([studentId])
+  @@map("packages")
+}
+
+/// Clase. La restricción EXCLUDE (migración `constraints`) impide que un profe
+/// tenga dos clases no canceladas que se solapen.
+model Lesson {
+  id                 String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId     String       @map("organization_id") @db.Uuid
+  teacherId          String       @map("teacher_id") @db.Uuid
+  subjectId          String       @map("subject_id") @db.Uuid
+  groupId            String?      @map("group_id") @db.Uuid
+  packageId          String?      @map("package_id") @db.Uuid
+  startsAt           DateTime     @map("starts_at") @db.Timestamptz(3)
+  endsAt             DateTime     @map("ends_at") @db.Timestamptz(3)
+  modality           Modality
+  meetingUrl         String?      @map("meeting_url")
+  location           String?
+  status             LessonStatus @default(scheduled)
+  cancellationReason String?      @map("cancellation_reason")
+  source             LessonSource
+  createdAt          DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  teacher        Teacher          @relation(fields: [teacherId], references: [id])
+  subject        Subject          @relation(fields: [subjectId], references: [id])
+  group          Group?           @relation(fields: [groupId], references: [id])
+  package        Package?         @relation(fields: [packageId], references: [id])
+  attendees      LessonAttendee[]
+  events         LessonEvent[]
+  makeupsCreated Makeup[]         @relation("MakeupOrigin")
+  makeupsUsed    Makeup[]         @relation("MakeupUsed")
+  payrollLines   PayrollLine[]
+  notes          LessonNote[]
+
+  @@index([organizationId, startsAt])
+  @@index([teacherId, startsAt])
+  @@map("lessons")
+}
+
+model LessonAttendee {
+  organizationId String           @map("organization_id") @db.Uuid
+  lessonId       String           @map("lesson_id") @db.Uuid
+  studentId      String           @map("student_id") @db.Uuid
+  attendance     AttendanceStatus @default(pending)
+  markedById     String?          @map("marked_by") @db.Uuid
+  markedAt       DateTime?        @map("marked_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  lesson       Lesson       @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  student      Student      @relation(fields: [studentId], references: [id])
+  markedBy     User?        @relation(fields: [markedById], references: [id])
+
+  @@id([lessonId, studentId])
+  @@index([studentId])
+  @@map("lesson_attendees")
+}
+
+/// Historial de cada clase (cambios de estado, asistencia, reagendamientos).
+model LessonEvent {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  lessonId       String   @map("lesson_id") @db.Uuid
+  type           String
+  actorId        String?  @map("actor_id") @db.Uuid
+  data           Json     @default("{}")
+  at             DateTime @default(now()) @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  lesson       Lesson       @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  actor        User?        @relation(fields: [actorId], references: [id])
+
+  @@index([lessonId, at])
+  @@map("lesson_events")
+}
+
+model Makeup {
+  id             String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  studentId      String       @map("student_id") @db.Uuid
+  originLessonId String       @map("origin_lesson_id") @db.Uuid
+  reason         MakeupReason
+  expiresOn      DateTime     @map("expires_on") @db.Date
+  usedLessonId   String?      @map("used_lesson_id") @db.Uuid
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  student      Student      @relation(fields: [studentId], references: [id])
+  originLesson Lesson       @relation("MakeupOrigin", fields: [originLessonId], references: [id])
+  usedLesson   Lesson?      @relation("MakeupUsed", fields: [usedLessonId], references: [id])
+
+  @@index([studentId])
+  @@map("makeups")
+}
+
+/// Horario retenido mientras se paga (10 min por defecto).
+model SlotHold {
+  id             String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String         @map("organization_id") @db.Uuid
+  teacherId      String         @map("teacher_id") @db.Uuid
+  studentId      String         @map("student_id") @db.Uuid
+  startsAt       DateTime       @map("starts_at") @db.Timestamptz(3)
+  endsAt         DateTime       @map("ends_at") @db.Timestamptz(3)
+  expiresAt      DateTime       @map("expires_at") @db.Timestamptz(3)
+  status         SlotHoldStatus @default(active)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  teacher      Teacher      @relation(fields: [teacherId], references: [id])
+  student      Student      @relation(fields: [studentId], references: [id])
+
+  @@index([expiresAt])
+  @@map("slot_holds")
+}
+
+// ───────────────────────────── Dinero ─────────────────────────────
+
+/// Asiento del libro de doble partida. Inmutable: se corrige con un reverso.
+model JournalEntry {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  occurredAt     DateTime @map("occurred_at") @db.Timestamptz(3)
+  description    String
+  studentId      String?  @map("student_id") @db.Uuid
+  /// Qué originó el asiento, ej. { type: "monthly_charge", enrollment_id, period }.
+  reference      Json     @default("{}")
+  /// Si es un reverso, el asiento que anula.
+  reversesId     String?  @unique @map("reverses_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  student      Student?      @relation(fields: [studentId], references: [id])
+  reverses     JournalEntry? @relation("Reversal", fields: [reversesId], references: [id])
+  reversedBy   JournalEntry? @relation("Reversal")
+  lines        JournalLine[]
+  charge       Charge?
+  payment      Payment?
+  refund       Refund?
+
+  @@index([organizationId, occurredAt])
+  @@index([studentId])
+  @@map("journal_entries")
+}
+
+/// Línea de un asiento. Cada línea es debe o haber (no ambos) y la suma
+/// del asiento debe ser cero (trigger diferido en la migración `ledger`).
+model JournalLine {
+  organizationId String @map("organization_id") @db.Uuid
+  entryId        String @map("entry_id") @db.Uuid
+  lineNo         Int    @map("line_no")
+  /// Ej.: "receivable:{alumno}", "revenue:tuition", "cash:bank".
+  account        String
+  debit          Int    @default(0)
+  credit         Int    @default(0)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  entry        JournalEntry @relation(fields: [entryId], references: [id], onDelete: Restrict)
+
+  @@id([entryId, lineNo])
+  @@index([organizationId, account])
+  @@map("journal_lines")
+}
+
+/// Cargo con vencimiento (para morosidad y recordatorios).
+model Charge {
+  id             String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String     @map("organization_id") @db.Uuid
+  studentId      String     @map("student_id") @db.Uuid
+  kind           ChargeKind
+  description    String
+  amount         Int
+  dueOn          DateTime   @map("due_on") @db.Date
+  /// "YYYY-MM" para cargos mensuales.
+  period         String?
+  enrollmentId   String?    @map("enrollment_id") @db.Uuid
+  packageId      String?    @map("package_id") @db.Uuid
+  journalEntryId String     @unique @map("journal_entry_id") @db.Uuid
+  createdAt      DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  student      Student      @relation(fields: [studentId], references: [id])
+  enrollment   Enrollment?  @relation(fields: [enrollmentId], references: [id])
+  package      Package?     @relation(fields: [packageId], references: [id])
+  journalEntry JournalEntry @relation(fields: [journalEntryId], references: [id])
+
+  /// Idempotencia del cargo mensual: uno por inscripción y período.
+  @@unique([enrollmentId, period])
+  @@index([studentId, dueOn])
+  @@map("charges")
+}
+
+model Payment {
+  id                String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId    String        @map("organization_id") @db.Uuid
+  studentId         String        @map("student_id") @db.Uuid
+  payerGuardianId   String?       @map("payer_guardian_id") @db.Uuid
+  amount            Int
+  method            PaymentMethod
+  status            PaymentStatus
+  /// Id del pago en Mercado Pago.
+  externalId        String?       @unique @map("external_id")
+  transferReference String?       @map("transfer_reference")
+  reconciledById    String?       @map("reconciled_by") @db.Uuid
+  reconciledAt      DateTime?     @map("reconciled_at") @db.Timestamptz(3)
+  journalEntryId    String?       @unique @map("journal_entry_id") @db.Uuid
+  createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization  Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  student       Student        @relation(fields: [studentId], references: [id])
+  payerGuardian Guardian?      @relation(fields: [payerGuardianId], references: [id])
+  reconciledBy  User?          @relation(fields: [reconciledById], references: [id])
+  journalEntry  JournalEntry?  @relation(fields: [journalEntryId], references: [id])
+  webhookEvents WebhookEvent[]
+  refunds       Refund[]
+
+  @@index([studentId])
+  @@index([organizationId, status])
+  @@map("payments")
+}
+
+/// Webhook recibido. UNIQUE (provider, external_event_id): el duplicado se ignora.
+model WebhookEvent {
+  id              String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId  String        @map("organization_id") @db.Uuid
+  provider        String
+  externalEventId String        @map("external_event_id")
+  payload         Json          @default("{}")
+  status          WebhookStatus @default(received)
+  paymentId       String?       @map("payment_id") @db.Uuid
+  receivedAt      DateTime      @default(now()) @map("received_at") @db.Timestamptz(3)
+  processedAt     DateTime?     @map("processed_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  payment      Payment?     @relation(fields: [paymentId], references: [id])
+
+  @@unique([provider, externalEventId])
+  @@map("webhook_events")
+}
+
+/// Reembolso: solo lo aprueba el dueño; se registra como asiento de reverso.
+model Refund {
+  id             String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  paymentId      String       @map("payment_id") @db.Uuid
+  amount         Int
+  reason         String
+  status         RefundStatus @default(requested)
+  requestedById  String       @map("requested_by") @db.Uuid
+  approvedById   String?      @map("approved_by") @db.Uuid
+  approvedAt     DateTime?    @map("approved_at") @db.Timestamptz(3)
+  externalId     String?      @map("external_id")
+  journalEntryId String?      @unique @map("journal_entry_id") @db.Uuid
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  payment      Payment       @relation(fields: [paymentId], references: [id])
+  requestedBy  User          @relation("RefundRequestedBy", fields: [requestedById], references: [id])
+  approvedBy   User?         @relation("RefundApprovedBy", fields: [approvedById], references: [id])
+  journalEntry JournalEntry? @relation(fields: [journalEntryId], references: [id])
+
+  @@map("refunds")
+}
+
+// ────────────────────────── Liquidaciones ──────────────────────────
+
+/// Tasa de retención de boletas de honorarios por año. Global (sin RLS).
+model WithholdingRate {
+  year   Int @id
+  rateBp Int @map("rate_bp")
+
+  @@map("withholding_rates")
+}
+
+model PayrollPeriod {
+  id             String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String              @map("organization_id") @db.Uuid
+  /// "YYYY-MM"
+  period         String
+  status         PayrollPeriodStatus @default(open)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  runs         PayrollRun[]
+
+  @@unique([organizationId, period])
+  @@map("payroll_periods")
+}
+
+/// Liquidación de un profe en un período. Aprobada = inmutable (trigger).
+model PayrollRun {
+  id                String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId    String           @map("organization_id") @db.Uuid
+  periodId          String           @map("period_id") @db.Uuid
+  teacherId         String           @map("teacher_id") @db.Uuid
+  status            PayrollRunStatus @default(draft)
+  gross             Int?
+  withholdingRateBp Int              @map("withholding_rate_bp")
+  withholding       Int?
+  net               Int?
+  preparedById      String?          @map("prepared_by") @db.Uuid
+  approvedById      String?          @map("approved_by") @db.Uuid
+  approvedAt        DateTime?        @map("approved_at") @db.Timestamptz(3)
+  paidAt            DateTime?        @map("paid_at") @db.Timestamptz(3)
+
+  organization Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  period       PayrollPeriod       @relation(fields: [periodId], references: [id])
+  teacher      Teacher             @relation(fields: [teacherId], references: [id])
+  preparedBy   User?               @relation("PayrollPreparedBy", fields: [preparedById], references: [id])
+  approvedBy   User?               @relation("PayrollApprovedBy", fields: [approvedById], references: [id])
+  lines        PayrollLine[]
+  adjustments  PayrollAdjustment[]
+  objections   PayrollObjection[]
+
+  @@unique([periodId, teacherId])
+  @@map("payroll_runs")
+}
+
+model PayrollLine {
+  id             String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String          @map("organization_id") @db.Uuid
+  runId          String          @map("run_id") @db.Uuid
+  lessonId       String          @map("lesson_id") @db.Uuid
+  minutes        Int
+  hourlyRate     Int             @map("hourly_rate")
+  amount         Int
+  rule           PayrollLineRule
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  run          PayrollRun   @relation(fields: [runId], references: [id], onDelete: Restrict)
+  lesson       Lesson       @relation(fields: [lessonId], references: [id])
+
+  @@unique([runId, lessonId])
+  @@map("payroll_lines")
+}
+
+/// Ajuste con motivo (positivo o negativo).
+model PayrollAdjustment {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  runId          String   @map("run_id") @db.Uuid
+  amount         Int
+  reason         String
+  createdById    String   @map("created_by") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  run          PayrollRun   @relation(fields: [runId], references: [id], onDelete: Restrict)
+  createdBy    User         @relation(fields: [createdById], references: [id])
+
+  @@map("payroll_adjustments")
+}
+
+model PayrollObjection {
+  id             String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String          @map("organization_id") @db.Uuid
+  runId          String          @map("run_id") @db.Uuid
+  teacherId      String          @map("teacher_id") @db.Uuid
+  message        String
+  status         ObjectionStatus @default(open)
+  resolution     String?
+  resolvedById   String?         @map("resolved_by") @db.Uuid
+  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  resolvedAt     DateTime?       @map("resolved_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  run          PayrollRun   @relation(fields: [runId], references: [id])
+  teacher      Teacher      @relation(fields: [teacherId], references: [id])
+  resolvedBy   User?        @relation(fields: [resolvedById], references: [id])
+
+  @@map("payroll_objections")
+}
+
+// ─────────────────────────── Seguimiento ───────────────────────────
+
+model LessonNote {
+  id             String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String         @map("organization_id") @db.Uuid
+  lessonId       String         @map("lesson_id") @db.Uuid
+  authorId       String         @map("author_id") @db.Uuid
+  topic          String
+  summary        String
+  /// Observaciones visibles para apoderado y alumno.
+  publicNotes    String?        @map("public_notes")
+  /// Observaciones solo para el personal.
+  privateNotes   String?        @map("private_notes")
+  visibility     NoteVisibility @default(guardians_and_students)
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  lesson       Lesson       @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  author       User         @relation(fields: [authorId], references: [id])
+
+  @@index([lessonId])
+  @@map("lesson_notes")
+}
+
+/// Tarea para un grupo o para un alumno. Se califica de 1,0 a 7,0.
+model Assignment {
+  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId   String   @map("organization_id") @db.Uuid
+  groupId          String?  @map("group_id") @db.Uuid
+  studentId        String?  @map("student_id") @db.Uuid
+  teacherId        String   @map("teacher_id") @db.Uuid
+  title            String
+  instructions     String?
+  dueOn            DateTime @map("due_on") @db.Date
+  attachmentFileId String?  @map("attachment_file_id") @db.Uuid
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  group        Group?       @relation(fields: [groupId], references: [id])
+  student      Student?     @relation(fields: [studentId], references: [id])
+  teacher      Teacher      @relation(fields: [teacherId], references: [id])
+  attachment   File?        @relation("AssignmentAttachment", fields: [attachmentFileId], references: [id])
+  submissions  Submission[]
+
+  @@map("assignments")
+}
+
+/// Entrega. La nota se guarda en décimas (48 = 4,8) para no usar float.
+model Submission {
+  organizationId String           @map("organization_id") @db.Uuid
+  assignmentId   String           @map("assignment_id") @db.Uuid
+  studentId      String           @map("student_id") @db.Uuid
+  status         SubmissionStatus @default(pending)
+  fileId         String?          @map("file_id") @db.Uuid
+  submittedAt    DateTime?        @map("submitted_at") @db.Timestamptz(3)
+  scoreTenths    Int?             @map("score_tenths")
+  feedback       String?
+  gradedById     String?          @map("graded_by") @db.Uuid
+  gradedAt       DateTime?        @map("graded_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  assignment   Assignment   @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  student      Student      @relation(fields: [studentId], references: [id])
+  file         File?        @relation("SubmissionFile", fields: [fileId], references: [id])
+  gradedBy     User?        @relation(fields: [gradedById], references: [id])
+
+  @@id([assignmentId, studentId])
+  @@map("submissions")
+}
+
+/// Material por grupo o por alumno: archivo (en R2) o enlace.
+model Material {
+  id                  String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId      String       @map("organization_id") @db.Uuid
+  groupId             String?      @map("group_id") @db.Uuid
+  studentId           String?      @map("student_id") @db.Uuid
+  title               String
+  kind                MaterialKind
+  storageKey          String?      @map("storage_key")
+  url                 String?
+  uploadedByTeacherId String       @map("uploaded_by_teacher_id") @db.Uuid
+  createdAt           DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  group        Group?       @relation(fields: [groupId], references: [id])
+  student      Student?     @relation(fields: [studentId], references: [id])
+  uploadedBy   Teacher      @relation(fields: [uploadedByTeacherId], references: [id])
+
+  @@map("materials")
+}
+
+/// Archivo subido (R2 / S3). Se descarga con URL firmada de 10 min.
+model File {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  storageKey     String   @unique @map("storage_key")
+  filename       String
+  contentType    String   @map("content_type")
+  sizeBytes      Int      @map("size_bytes")
+  uploadedById   String   @map("uploaded_by") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  uploadedBy   User         @relation(fields: [uploadedById], references: [id])
+  assignments  Assignment[] @relation("AssignmentAttachment")
+  submissions  Submission[] @relation("SubmissionFile")
+
+  @@map("files")
+}
+
+/// Reporte mensual al apoderado. Registro inmutable una vez enviado.
+model MonthlyReport {
+  id             String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  studentId      String       @map("student_id") @db.Uuid
+  /// "YYYY-MM"
+  period         String
+  status         ReportStatus @default(generated)
+  storageKey     String?      @map("storage_key")
+  /// null = generado por el sistema (tarea programada).
+  generatedById  String?      @map("generated_by") @db.Uuid
+  sentAt         DateTime?    @map("sent_at") @db.Timestamptz(3)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  student      Student      @relation(fields: [studentId], references: [id])
+  generatedBy  User?        @relation(fields: [generatedById], references: [id])
+
+  @@unique([studentId, period])
+  @@map("monthly_reports")
+}
+
+// ─────────────────────────── Plataforma ───────────────────────────
+
+model Notification {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  userId         String    @map("user_id") @db.Uuid
+  kind           String
+  title          String
+  body           String
+  link           String?
+  readAt         DateTime? @map("read_at") @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt])
+  @@map("notifications")
+}
+
+model AuditLog {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  /// null = acción del sistema.
+  actorId        String?  @map("actor_id") @db.Uuid
+  action         String
+  entity         String
+  entityId       String   @map("entity_id") @db.Uuid
+  reason         String?
+  before         Json?
+  after          Json?
+  at             DateTime @default(now()) @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  actor        User?        @relation(fields: [actorId], references: [id])
+
+  @@index([organizationId, at])
+  @@index([entity, entityId])
+  @@map("audit_log")
+}
+
+/// Eventos a publicar (Sheets, correo, paneles). El id es correlativo para que
+/// el tiempo real pueda retomar desde Last-Event-ID.
+model OutboxEvent {
+  id             BigInt       @id @default(autoincrement())
+  organizationId String       @map("organization_id") @db.Uuid
+  type           String
+  payload        Json
+  status         OutboxStatus @default(pending)
+  attempts       Int          @default(0)
+  lastError      String?      @map("last_error")
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  publishedAt    DateTime?    @map("published_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([status, id])
+  @@index([organizationId, id])
+  @@map("outbox_events")
+}
+
+model SheetConnection {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String   @unique @map("organization_id") @db.Uuid
+  spreadsheetId  String   @map("spreadsheet_id")
+  /// { "Alumnos": "bidirectional", "Clases": "read_only", ... }
+  tabs           Json
+  status         String
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  rowLinks     SheetRowLink[]
+
+  @@map("sheet_connections")
+}
+
+/// Vínculo fila de Sheets ↔ entidad, con versión para el anti-eco.
+model SheetRowLink {
+  id             String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String      @map("organization_id") @db.Uuid
+  connectionId   String      @map("connection_id") @db.Uuid
+  tab            String
+  entityId       String      @map("entity_id") @db.Uuid
+  rowNumber      Int?        @map("row_number")
+  rowVersion     Int         @default(1) @map("row_version")
+  lastWrittenBy  SheetWriter @map("last_written_by")
+  updatedAt      DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  connection   SheetConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+
+  @@unique([connectionId, tab, entityId])
+  @@map("sheet_row_links")
+}
+
+model ImportJob {
+  id             String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String          @map("organization_id") @db.Uuid
+  kind           String
+  filename       String
+  status         ImportJobStatus @default(pending)
+  summary        Json?
+  createdById    String          @map("created_by") @db.Uuid
+  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdBy    User         @relation(fields: [createdById], references: [id])
+
+  @@map("import_jobs")
 }

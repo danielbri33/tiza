@@ -14,7 +14,8 @@ permissions:
 
 env:
   # Solo para compilar y generar tipos; no se conecta a ninguna base real.
-  DATABASE_URL: postgresql://tiza:tiza@localhost:5432/tiza?schema=public
+  DATABASE_URL: postgresql://tiza_app:tiza_app@localhost:5432/tiza?schema=public
+  MIGRATION_DATABASE_URL: postgresql://tiza:tiza@localhost:5432/tiza?schema=public
 
 jobs:
   checks:

@@ -25,9 +25,11 @@ describe("base de datos (Postgres real)", () => {
     expect(rows).toHaveLength(1);
   });
 
-  it("guarda y lee una fila con Prisma", async () => {
-    const created = await db.healthCheck.create({ data: { note: "hola" } });
-    const found = await db.healthCheck.findUnique({ where: { id: created.id } });
-    expect(found?.note).toBe("hola");
+  it("guarda y lee un espacio con Prisma", async () => {
+    const created = await db.organization.create({
+      data: { slug: "prueba", name: "Academia de Prueba", kind: "academy" },
+    });
+    const found = await db.organization.findUnique({ where: { id: created.id } });
+    expect(found?.name).toBe("Academia de Prueba");
   });
 });

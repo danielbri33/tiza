@@ -8,6 +8,7 @@ export default defineConfig({
     seed: "tsx prisma/seed/seed.ts",
   },
   datasource: {
-    url: env("DATABASE_URL"),
+    // Las migraciones corren como dueño de las tablas; la app usa DATABASE_URL (tiza_app).
+    url: env("MIGRATION_DATABASE_URL"),
   },
 });

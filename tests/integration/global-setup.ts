@@ -11,7 +11,7 @@ export async function setup(project: TestProject): Promise<void> {
   const url = container.getConnectionUri();
 
   execSync("pnpm exec prisma migrate deploy", {
-    env: { ...process.env, DATABASE_URL: url },
+    env: { ...process.env, MIGRATION_DATABASE_URL: url },
     stdio: "inherit",
   });
 
