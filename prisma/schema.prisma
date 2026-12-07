@@ -1,0 +1,20 @@
+// Schema de Tiza. El modelo real llega en la Fase 1 (sección 8 de docs/SPEC.md).
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// Modelo temporal solo para comprobar que Prisma está conectado.
+/// Se elimina en la Fase 1.
+model HealthCheck {
+  id        Int      @id @default(autoincrement())
+  note      String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@map("health_checks")
+}
