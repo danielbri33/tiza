@@ -32,34 +32,73 @@ export function getDb(): PrismaClient {
   return client;
 }
 
-const orgIdSchema = z.uuid({ error: "organizationId debe ser un UUID" });
+const uuid = z.uuid();
+
+/** Valores que leen las políticas RLS (ver migraciones rls y auth_tables). */
+export type DbContext = {
+  /** Espacio actual: app.org_id. */
+  orgId?: string;
+  /** Usuario de la sesión: app.user_id (ve sus membresías y espacios). */
+  userId?: string;
+  /** Hash del token de una invitación: app.invitation_token_hash. */
+  invitationTokenHash?: string;
+};
 
 export type WithOrgOptions = {
   /** Cliente a usar. Por defecto, el de la app (getDb()). */
   client?: PrismaClient;
+  /** Usuario de la sesión, si se conoce. */
+  userId?: string;
 };
+
+/**
+ * Ejecuta `fn` en una transacción con el contexto que usan las políticas RLS.
+ * Cada valor se fija con set_config(..., true), que equivale a SET LOCAL:
+ * desaparece al terminar la transacción y no se filtra a otra petición que
+ * reutilice la misma conexión. Si `fn` lanza un error, se hace ROLLBACK.
+ */
+export async function withDbContext<T>(
+  context: DbContext,
+  fn: (tx: Tx) => Promise<T>,
+  client: PrismaClient = getDb(),
+): Promise<T> {
+  const orgId = context.orgId === undefined ? undefined : uuid.parse(context.orgId);
+  const userId = context.userId === undefined ? undefined : uuid.parse(context.userId);
+  const tokenHash = context.invitationTokenHash;
+
+  return client.$transaction(async (tx) => {
+    // SET LOCAL no acepta parámetros; set_config(..., true) es lo mismo y sí.
+    if (orgId) await tx.$executeRaw`SELECT set_config('app.org_id', ${orgId}, true)`;
+    if (userId) await tx.$executeRaw`SELECT set_config('app.user_id', ${userId}, true)`;
+    if (tokenHash) {
+      await tx.$executeRaw`SELECT set_config('app.invitation_token_hash', ${tokenHash}, true)`;
+    }
+    return fn(tx);
+  });
+}
 
 /**
  * Ejecuta `fn` dentro de una transacción "atada" a un espacio.
  *
- * Antes de correr `fn` hace el equivalente a `SET LOCAL app.org_id = orgId`.
- * Las políticas RLS usan ese valor, así que dentro de `fn` solo se ven y se
- * escriben filas de ese espacio, aunque una consulta olvide el WHERE.
- * Al terminar la transacción el valor desaparece (LOCAL), así que no se
- * filtra a otra petición que reutilice la misma conexión.
- *
- * Si `fn` lanza un error, se hace ROLLBACK de todo.
+ * Fija app.org_id: las políticas RLS solo dejan ver y escribir filas de ese
+ * espacio, aunque una consulta olvide el WHERE.
  */
-export async function withOrg<T>(
+export function withOrg<T>(
   orgId: string,
   fn: (tx: Tx) => Promise<T>,
-  { client = getDb() }: WithOrgOptions = {},
+  { client = getDb(), userId }: WithOrgOptions = {},
 ): Promise<T> {
-  const parsedOrgId = orgIdSchema.parse(orgId);
+  return withDbContext({ orgId, userId }, fn, client);
+}
 
-  return client.$transaction(async (tx) => {
-    // SET LOCAL no acepta parámetros; set_config(..., true) es lo mismo y sí.
-    await tx.$executeRaw`SELECT set_config('app.org_id', ${parsedOrgId}, true)`;
-    return fn(tx);
-  });
+/**
+ * Transacción sin espacio, solo con el usuario: sirve para leer sus
+ * membresías y los espacios donde está (login, selector de espacio).
+ */
+export function withUser<T>(
+  userId: string,
+  fn: (tx: Tx) => Promise<T>,
+  client: PrismaClient = getDb(),
+): Promise<T> {
+  return withDbContext({ userId }, fn, client);
 }
