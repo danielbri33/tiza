@@ -2,7 +2,10 @@ allowBuilds:
   "@prisma/engines": true
   esbuild: true
   prisma: true
+  cpu-features: false
+  protobufjs: false
   sharp: false
+  ssh2: false
   unrs-resolver: false
 minimumReleaseAgeExclude:
   - "@next/env@16.5.1"
