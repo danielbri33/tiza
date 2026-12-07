@@ -7,7 +7,7 @@ describe("base de datos (Postgres real)", () => {
   let db: PrismaClient;
 
   beforeAll(() => {
-    db = new PrismaClient({ adapter: new PrismaPg({ connectionString: inject("databaseUrl") }) });
+    db = new PrismaClient({ adapter: new PrismaPg({ connectionString: inject("adminUrl") }) });
   });
 
   afterAll(async () => {
