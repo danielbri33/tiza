@@ -1,0 +1,23 @@
+services:
+  db:
+    image: postgres:17-alpine
+    container_name: tiza-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: tiza
+      POSTGRES_PASSWORD: tiza
+      POSTGRES_DB: tiza
+      TZ: UTC
+    ports:
+      - "${DB_PORT:-5433}:5432"
+    volumes:
+      - tiza-db-data:/var/lib/postgresql/data
+      - ./docker/postgres:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tiza -d tiza"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  tiza-db-data:
