@@ -1,3 +1,8 @@
+import { TZDate } from "@date-fns/tz";
+import { addDays, format } from "date-fns";
+
+import { SCHOOL_TIMEZONE } from "./generate-lessons";
+
 /** Plazos configurables por espacio (org_settings). */
 export type CancellationSettings = {
   /** Con esta anticipación o más, cancelar es gratis (por defecto 24). */
@@ -44,25 +49,49 @@ export function cancellationOutcome(
   cancelledBy: CancelledBy,
   billing: Billing,
 ): CancellationOutcome {
-  // TODO(tú): implementar. Lo que debe hacer:
-  //  1. Si cancela el profe: cancelled_by_teacher, sin cobro ni pago, con
-  //     recuperación "teacher_cancelled" (aunque la clase ya haya empezado:
-  //     el profe pudo no llegar).
-  //  2. Si cancela el alumno y la clase ya empezó (now >= lessonStart):
-  //     lanzar RangeError.
-  //  3. Calcular la anticipación en horas: (lessonStart - now). Si es mayor
-  //     o IGUAL a cancellationWindowHours → a tiempo; si no → tarde.
-  //  4. A tiempo: sin cobro ni pago; recuperación "cancelled_in_time" solo
-  //     si billing === "monthly".
-  //  5. Tarde: se cobra, payTeacher = settings.payTeacherOnLateCancel, sin
-  //     recuperación.
-  //  6. expiresOn = fecha de la clase EN CHILE + makeupValidityDays.
-  //     Ojo: una clase a las 23:30 del 31 de diciembre en Chile ya es 1 de
-  //     enero en UTC. Pista: TZDate y addDays / format de date-fns.
-  void lessonStart;
-  void now;
-  void settings;
-  void cancelledBy;
-  void billing;
-  throw new Error("cancellationOutcome: pendiente de implementar");
+  // 1. Si cancela el profe, el alumno no pierde nada (aunque la clase ya haya empezado).
+  if (cancelledBy === "teacher") {
+    return {
+      lessonStatus: "cancelled_by_teacher",
+      chargeStudent: false,
+      payTeacher: false,
+      makeup: { reason: "teacher_cancelled", expiresOn: makeupExpiresOn(lessonStart, settings) },
+    };
+  }
+
+  // 2. Una clase que ya empezó no se cancela: es una inasistencia.
+  const noticeMs = lessonStart.getTime() - now.getTime();
+  if (noticeMs <= 0) {
+    throw new RangeError("La clase ya empezó: no se puede cancelar.");
+  }
+
+  // 3. Justo en el límite todavía es a tiempo (>=).
+  const inTime = noticeMs >= settings.cancellationWindowHours * HOUR_MS;
+  if (inTime) {
+    return {
+      lessonStatus: "cancelled_in_time",
+      chargeStudent: false,
+      payTeacher: false,
+      makeup:
+        billing === "monthly"
+          ? { reason: "cancelled_in_time", expiresOn: makeupExpiresOn(lessonStart, settings) }
+          : null,
+    };
+  }
+
+  // 4. Tarde: cuenta como dictada.
+  return {
+    lessonStatus: "cancelled_late",
+    chargeStudent: true,
+    payTeacher: settings.payTeacherOnLateCancel,
+    makeup: null,
+  };
+}
+
+const HOUR_MS = 60 * 60 * 1000;
+
+/** Fecha de la clase en Chile + días de validez, como "YYYY-MM-DD". */
+function makeupExpiresOn(lessonStart: Date, settings: CancellationSettings): string {
+  const lessonDayInChile = new TZDate(lessonStart, SCHOOL_TIMEZONE);
+  return format(addDays(lessonDayInChile, settings.makeupValidityDays), "yyyy-MM-dd");
 }
