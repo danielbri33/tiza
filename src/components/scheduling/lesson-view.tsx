@@ -8,6 +8,7 @@ import { SchedulingError } from "@/modules/scheduling/application/common";
 import { getLesson } from "@/modules/scheduling/application/lessons";
 
 import { LESSON_STATUS_LABEL } from "./calendar-colors";
+import { AttendanceForm } from "./attendance-form";
 import { LessonPanel } from "./lesson-panel";
 import { ATTENDANCE_LABEL, EVENT_LABEL } from "./lesson-text";
 
@@ -70,7 +71,13 @@ export async function LessonView({
         <h2 id="attendees-title" className="text-lg font-semibold">
           {lesson.can.seesAll ? `Alumnos (${lesson.attendees.length})` : "Tu alumno/a"}
         </h2>
-        {lesson.attendees.length === 0 ? (
+        {lesson.attendance.allowed && lesson.attendees.length > 0 ? (
+          <AttendanceForm
+            lessonId={lesson.id}
+            students={lesson.attendees}
+            mode={lesson.attendance.mode}
+          />
+        ) : lesson.attendees.length === 0 ? (
           <p className="text-sm text-muted-foreground">Sin alumnos.</p>
         ) : (
           <ul className="flex flex-col divide-y rounded-lg border">

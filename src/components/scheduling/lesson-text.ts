@@ -13,6 +13,8 @@ export const EVENT_LABEL: Record<string, string> = {
   attendee_cancelled: "Ausencia avisada",
   rescheduled: "Clase reagendada",
   makeup_joined: "Se sumó con una recuperación",
+  attendance_marked: "Asistencia marcada",
+  attendance_corrected: "Asistencia corregida",
 };
 
 /** "17 de enero de 2027" desde "2027-01-17". */

@@ -55,7 +55,7 @@ export function MakeupPicker({ makeupId }: { makeupId: string }) {
               className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-2 text-sm"
             >
               <span>
-                <span className="font-medium first-letter:uppercase">{s.label}</span>
+                <span className="block font-medium first-letter:uppercase">{s.label}</span>
                 <span className="block text-muted-foreground">{s.detail}</span>
               </span>
               <Button size="sm" onClick={() => join(s.lessonId)} disabled={pending}>

@@ -24,6 +24,10 @@ const MESSAGES = {
   group_reschedule: "Las clases de grupo solo las mueve la academia o el profe.",
   makeup_unavailable: "Esa recuperación ya se usó o venció.",
   lesson_full: "Esa clase ya no tiene cupo.",
+  attendance_not_started: "La asistencia se marca desde que empieza la clase.",
+  attendance_locked: "Pasó el plazo para marcar. Solo la academia puede corregir, con un motivo.",
+  reason_required: "Para corregir una asistencia ya cerrada hay que indicar el motivo.",
+  not_attendee: "Ese alumno no está en la clase.",
 } as const;
 
 export type SchedulingErrorCode = keyof typeof MESSAGES;

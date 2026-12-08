@@ -6,11 +6,13 @@ import { isExclusionViolation } from "@/lib/pg-error";
 import { can } from "@/modules/identity/domain/permissions";
 
 import { localToUtc } from "../domain/availability";
+import type { AttendanceDecision } from "../domain/attendance-window";
 import {
   type Billing,
   type CancellationOutcome,
   cancellationOutcome,
 } from "../domain/cancellation";
+import { attendanceDecisionForView } from "./attendance";
 import { freeSlotsIn } from "./availability";
 import { SchedulingError, type SchedulingMember } from "./common";
 import { loadSettings } from "./settings";
@@ -48,6 +50,8 @@ export type LessonDetail = {
   cancellationReason: string | null;
   attendees: { studentId: string; name: string; attendance: string }[];
   events: { type: string; at: Date; actorName: string | null; data: unknown }[];
+  /** Si puede marcar o corregir la asistencia ahora. */
+  attendance: AttendanceDecision;
   /** Lo que puede hacer quien mira la clase. */
   can: {
     /** Ve a todos los alumnos de la clase (academia y profe). */
@@ -131,6 +135,9 @@ export async function getLesson(
             actorName: e.actor?.name ?? null,
             data: e.data,
           })),
+        attendance: seesAll
+          ? attendanceDecisionForView(member.actor, lesson, now, settings)
+          : { allowed: false, reason: "role" },
         can: {
           seesAll,
           cancelAsTeacher: scheduled && staff,

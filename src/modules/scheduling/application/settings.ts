@@ -6,6 +6,8 @@ export type SchedulingSettings = {
   slotHoldMinutes: number;
   attendanceEditWindowHours: number;
   payTeacherOnLateCancel: boolean;
+  /** Faltas sin aviso seguidas que disparan el aviso al apoderado. */
+  consecutiveAbsencesAlert: number;
 };
 
 /** Valores por defecto de la SPEC si el espacio no tiene fila en org_settings. */
@@ -15,6 +17,7 @@ export const DEFAULT_SETTINGS: SchedulingSettings = {
   slotHoldMinutes: 10,
   attendanceEditWindowHours: 48,
   payTeacherOnLateCancel: true,
+  consecutiveAbsencesAlert: 2,
 };
 
 /** Plazos del espacio actual (la transacción ya tiene app.org_id). */
@@ -27,5 +30,6 @@ export async function loadSettings(tx: Tx, organizationId: string): Promise<Sche
     slotHoldMinutes: row.slotHoldMinutes,
     attendanceEditWindowHours: row.attendanceEditWindowHours,
     payTeacherOnLateCancel: row.payTeacherOnLateCancel,
+    consecutiveAbsencesAlert: row.consecutiveAbsencesAlert,
   };
 }
