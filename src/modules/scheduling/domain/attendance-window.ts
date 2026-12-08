@@ -29,15 +29,26 @@ export function canMarkAttendance(
   role: Role,
   settings: AttendanceSettings,
 ): AttendanceDecision {
-  // TODO(tú): implementar. Lo que debe hacer:
-  //  1. guardian o student → { allowed: false, reason: "role" }.
-  //  2. Antes del inicio (now < startsAt) → "not_started" (para todos).
-  //  3. Límite = endsAt + attendanceEditWindowHours. Mientras now < límite
-  //     → { allowed: true, mode: "mark" }. Justo en el límite ya se cerró.
-  //  4. Pasado el límite: teacher → "locked"; owner/admin → mode "correct".
-  void lesson;
-  void now;
-  void role;
-  void settings;
-  throw new Error("canMarkAttendance: pendiente de implementar");
+  // 1. Las familias nunca marcan, sea la hora que sea.
+  if (role === "guardian" || role === "student") {
+    return { allowed: false, reason: "role" };
+  }
+
+  // 2. Nadie marca antes de que la clase empiece.
+  if (now.getTime() < lesson.startsAt.getTime()) {
+    return { allowed: false, reason: "not_started" };
+  }
+
+  // 3. Dentro del plazo todos marcan normal. Justo en el límite ya se cerró (<, no <=).
+  const HOUR_MS = 60 * 60 * 1000;
+  const deadline = lesson.endsAt.getTime() + settings.attendanceEditWindowHours * HOUR_MS;
+  if (now.getTime() < deadline) {
+    return { allowed: true, mode: "mark" };
+  }
+
+  // 4. Pasado el plazo, el profe queda bloqueado; dueño y admin pueden corregir.
+  if (role === "teacher") {
+    return { allowed: false, reason: "locked" };
+  }
+  return { allowed: true, mode: "correct" };
 }
