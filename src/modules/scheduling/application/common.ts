@@ -13,6 +13,10 @@ const MESSAGES = {
   already_enrolled: "Ese alumno ya está inscrito en el grupo.",
   plan_not_monthly: "Los grupos se inscriben con un plan mensual.",
   name_taken: "Ya existe un grupo con ese nombre.",
+  slot_unavailable: "Ese horario ya no está disponible. Elige otro.",
+  slot_taken: "Alguien tomó ese horario recién. Elige otro.",
+  hold_expired: "Pasaron los 10 minutos y el horario se liberó. Elígelo de nuevo.",
+  no_credits: "No hay un paquete vigente con minutos suficientes para esta clase.",
 } as const;
 
 export type SchedulingErrorCode = keyof typeof MESSAGES;

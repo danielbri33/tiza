@@ -174,56 +174,62 @@ export async function removeException(
  * Horarios libres de un profe entre `from` y `to`. Lo ocupado son sus clases
  * vigentes y los horarios retenidos que aún no vencen.
  */
+export type FreeSlotsQuery = {
+  teacherId: string;
+  from: Date;
+  to: Date;
+  durationMinutes: number;
+  stepMinutes?: number;
+};
+
+/** Horarios libres dentro de una transacción ya abierta (la usa también la reserva). */
+export async function freeSlotsIn(tx: Tx, input: FreeSlotsQuery, now: Date): Promise<Interval[]> {
+  const { teacherId, from, to, durationMinutes, stepMinutes = 30 } = input;
+  await findTeacher(tx, teacherId);
+  const range = { startsAt: { lt: to }, endsAt: { gt: from } };
+  const rules = await tx.availabilityRule.findMany({ where: { teacherId } });
+  const exceptions = await tx.availabilityException.findMany({
+    where: { teacherId, ...range },
+  });
+  const lessons = await tx.lesson.findMany({
+    where: { teacherId, status: { in: ["scheduled", "completed"] }, ...range },
+    select: { startsAt: true, endsAt: true },
+  });
+  const holds = await tx.slotHold.findMany({
+    where: { teacherId, status: "active", expiresAt: { gt: now }, ...range },
+    select: { startsAt: true, endsAt: true },
+  });
+  const holidays = await tx.holiday.findMany({
+    where: { date: { gte: new Date(from.getTime() - 86_400_000), lte: to } },
+  });
+
+  const ruleInputs: AvailabilityRuleInput[] = rules.map((r) => ({
+    weekday: r.weekday,
+    startLocal: toLocalTime(r.startLocal),
+    endLocal: toLocalTime(r.endLocal),
+    validFrom: toIsoDate(r.validFrom),
+    validUntil: toIsoDate(r.validUntil),
+  }));
+  return freeSlots({
+    rules: ruleInputs,
+    exceptions: exceptions.map((e) => ({ kind: e.kind, startsAt: e.startsAt, endsAt: e.endsAt })),
+    busy: [...lessons, ...holds],
+    holidays: holidays.map((h) => h.date.toISOString().slice(0, 10)),
+    from,
+    to,
+    durationMinutes,
+    stepMinutes,
+    now,
+  });
+}
+
 export async function listFreeSlots(
   member: SchedulingMember,
-  input: { teacherId: string; from: Date; to: Date; durationMinutes: number; stepMinutes?: number },
+  input: FreeSlotsQuery,
   { client, now = new Date() }: Options = {},
 ): Promise<Interval[]> {
-  const { teacherId, from, to, durationMinutes, stepMinutes = 30 } = input;
-  return withOrg(
-    member.organizationId,
-    async (tx) => {
-      await findTeacher(tx, teacherId);
-      const range = { startsAt: { lt: to }, endsAt: { gt: from } };
-      const rules = await tx.availabilityRule.findMany({ where: { teacherId } });
-      const exceptions = await tx.availabilityException.findMany({
-        where: { teacherId, ...range },
-      });
-      const lessons = await tx.lesson.findMany({
-        where: { teacherId, status: { in: ["scheduled", "completed"] }, ...range },
-        select: { startsAt: true, endsAt: true },
-      });
-      const holds = await tx.slotHold.findMany({
-        where: { teacherId, status: "active", expiresAt: { gt: now }, ...range },
-        select: { startsAt: true, endsAt: true },
-      });
-      const holidays = await tx.holiday.findMany({
-        where: { date: { gte: new Date(from.getTime() - 86_400_000), lte: to } },
-      });
-
-      const ruleInputs: AvailabilityRuleInput[] = rules.map((r) => ({
-        weekday: r.weekday,
-        startLocal: toLocalTime(r.startLocal),
-        endLocal: toLocalTime(r.endLocal),
-        validFrom: toIsoDate(r.validFrom),
-        validUntil: toIsoDate(r.validUntil),
-      }));
-      return freeSlots({
-        rules: ruleInputs,
-        exceptions: exceptions.map((e) => ({
-          kind: e.kind,
-          startsAt: e.startsAt,
-          endsAt: e.endsAt,
-        })),
-        busy: [...lessons, ...holds],
-        holidays: holidays.map((h) => h.date.toISOString().slice(0, 10)),
-        from,
-        to,
-        durationMinutes,
-        stepMinutes,
-        now,
-      });
-    },
-    { client, userId: member.actor.userId },
-  );
+  return withOrg(member.organizationId, (tx) => freeSlotsIn(tx, input, now), {
+    client,
+    userId: member.actor.userId,
+  });
 }

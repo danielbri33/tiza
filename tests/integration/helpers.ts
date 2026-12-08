@@ -7,6 +7,9 @@ import { demoSeedSchema, type DemoSeed } from "../../prisma/seed/demo-schema";
 import { loadDemoSeed } from "../../prisma/seed/load-demo";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { createDbClient } from "@/lib/db";
+import { pgCode } from "@/lib/pg-error";
+
+export { pgCode };
 
 /** IDs del seed de demo usados en los tests. */
 export const CUMBRE = "d304444f-f351-5bae-96e0-bac28e1cb8c6";
@@ -30,28 +33,6 @@ export async function connectAndSeed(): Promise<{ admin: PrismaClient; app: Pris
   const app = createDbClient(inject("appUrl"));
   await loadDemoSeed(admin, readDemoSeed());
   return { admin, app };
-}
-
-/**
- * Código SQLSTATE de Postgres dentro de un error de Prisma (driver adapter).
- * Ej.: 23P01 = viola EXCLUDE, 23514 = viola CHECK, 42501 = sin permiso.
- */
-export function pgCode(error: unknown): string | undefined {
-  // Prisma envuelve el error de Postgres en uno propio (code "P2xxx"); el
-  // SQLSTATE real viaja anidado como `originalCode`.
-  const seen = new Set<unknown>();
-  const visit = (value: unknown): string | undefined => {
-    if (value === null || typeof value !== "object" || seen.has(value)) return undefined;
-    seen.add(value);
-    const record = value as Record<string, unknown>;
-    if (typeof record.originalCode === "string") return record.originalCode;
-    for (const key of [...Object.keys(record), "cause"]) {
-      const found = visit(record[key]);
-      if (found) return found;
-    }
-    return undefined;
-  };
-  return visit(error);
 }
 
 /** Ejecuta `fn` y devuelve el SQLSTATE del error que lanza (falla si no lanza). */
