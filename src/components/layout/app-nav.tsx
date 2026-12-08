@@ -4,7 +4,9 @@ import {
   CalendarCheck,
   CalendarDays,
   CalendarPlus,
+  ClipboardCheck,
   Clock,
+  Ellipsis,
   House,
   LayoutDashboard,
   type LucideIcon,
@@ -15,6 +17,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
 
 import { cn } from "@/lib/utils";
 
@@ -27,6 +30,7 @@ const ICONS: Record<NavIcon, LucideIcon> = {
   groups: Users,
   calendar: CalendarDays,
   booking: CalendarPlus,
+  attendance: ClipboardCheck,
   classes: CalendarCheck,
   availability: Clock,
   home: House,
@@ -72,20 +76,69 @@ export function SidebarNav({ sections }: { sections: NavSection[] }) {
   );
 }
 
-/** Barra inferior (celular): hasta 4 accesos, sin repetir. */
+/** Barra inferior (celular): hasta 5 accesos; si hay más, 4 y "Más" con el resto. */
 export function BottomNav({ sections }: { sections: NavSection[] }) {
   const pathname = usePathname();
-  const items = sections.flatMap((s) => s.items).slice(0, 4);
+  const all = sections.flatMap((s) => s.items);
+  // Caben 5 botones: si hay más, 4 + "Más" con el resto.
+  const visible = all.length > 5 ? all.slice(0, 4) : all;
+  const rest = all.length > 5 ? all.slice(4) : [];
+  // Guarda en qué página se abrió: al navegar a otra queda cerrado solo.
+  const [openOn, setOpenOn] = useState<string | null>(null);
+  const open = openOn === pathname;
+  const restActive = rest.some((item) => isActive(item.href, pathname));
+
+  // Escape cierra el menú.
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpenOn(null);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
+
+  const itemClass = (active: boolean) =>
+    cn(
+      "flex min-h-14 w-full flex-col items-center justify-center gap-1 px-1 text-xs text-muted-foreground",
+      "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+      active && "font-medium text-primary",
+    );
+
   return (
     <nav
       aria-label="Menú principal"
       className="fixed inset-x-0 bottom-0 z-20 border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
     >
+      {open && (
+        <ul id="more-menu" className="flex flex-col border-b py-1">
+          {rest.map((item) => {
+            const Icon = ICONS[item.icon];
+            const active = isActive(item.href, pathname);
+            return (
+              <li key={item.href}>
+                <Link
+                  href={item.href}
+                  aria-current={active ? "page" : undefined}
+                  className={cn(
+                    "flex min-h-12 items-center gap-3 px-5 text-sm",
+                    "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+                    active && "font-medium text-primary",
+                  )}
+                >
+                  <Icon aria-hidden className="size-5" />
+                  {item.label}
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
       <ul
         className="grid"
-        style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}
+        style={{
+          gridTemplateColumns: `repeat(${visible.length + (rest.length ? 1 : 0)}, minmax(0, 1fr))`,
+        }}
       >
-        {items.map((item) => {
+        {visible.map((item) => {
           const Icon = ICONS[item.icon];
           const active = isActive(item.href, pathname);
           return (
@@ -93,11 +146,7 @@ export function BottomNav({ sections }: { sections: NavSection[] }) {
               <Link
                 href={item.href}
                 aria-current={active ? "page" : undefined}
-                className={cn(
-                  "flex min-h-14 flex-col items-center justify-center gap-1 px-1 text-xs text-muted-foreground",
-                  "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
-                  active && "font-medium text-primary",
-                )}
+                className={itemClass(active)}
               >
                 <Icon aria-hidden className="size-5" />
                 <span className="truncate">{item.label}</span>
@@ -105,6 +154,20 @@ export function BottomNav({ sections }: { sections: NavSection[] }) {
             </li>
           );
         })}
+        {rest.length > 0 && (
+          <li>
+            <button
+              type="button"
+              aria-expanded={open}
+              aria-controls="more-menu"
+              onClick={() => setOpenOn(open ? null : pathname)}
+              className={itemClass(restActive)}
+            >
+              <Ellipsis aria-hidden className="size-5" />
+              <span>Más</span>
+            </button>
+          </li>
+        )}
       </ul>
     </nav>
   );
