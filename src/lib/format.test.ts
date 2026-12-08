@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { formatCLP, formatDateCL, formatDateTimeCL } from "./format";
+import {
+  formatCLP,
+  formatDateCL,
+  formatDateTimeCL,
+  formatTimeCL,
+  formatWeekdayCL,
+  localDateKey,
+} from "./format";
 
 describe("formatCLP", () => {
   it("usa punto como separador de miles y sin decimales", () => {
@@ -30,5 +37,14 @@ describe("formatDateCL / formatDateTimeCL", () => {
 
   it("respeta el horario de invierno (UTC-4)", () => {
     expect(formatDateTimeCL(new Date("2026-07-01T16:00:00Z"))).toBe("1 jul 2026, 12:00");
+  });
+});
+
+describe("formatTimeCL / formatWeekdayCL / localDateKey", () => {
+  const date = new Date("2026-12-15T02:30:00Z"); // 14 dic 23:30 en Chile
+  it("usan la fecha y hora de Chile", () => {
+    expect(formatTimeCL(date)).toBe("23:30");
+    expect(formatWeekdayCL(date)).toBe("lunes 14 de diciembre");
+    expect(localDateKey(date)).toBe("2026-12-14");
   });
 });

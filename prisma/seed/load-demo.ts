@@ -66,6 +66,11 @@ function day(value: string): Date {
   return new Date(`${value}T00:00:00Z`);
 }
 
+/** "15:00" → Date para una columna `time` (Prisma usa 1970-01-01 en UTC). */
+function localTime(value: string): Date {
+  return new Date(`1970-01-01T${value}:00Z`);
+}
+
 function instant(value: string): Date {
   return new Date(value);
 }
@@ -157,6 +162,16 @@ async function loadOrganization(tx: Tx, data: DemoSeed, orgId: string): Promise<
     })),
   });
 
+  await tx.availabilityRule.createMany({
+    data: mine(data.availability_rules).map((r) => ({
+      id: r.id,
+      organizationId: r.organization_id,
+      teacherId: r.teacher_id,
+      weekday: r.weekday,
+      startLocal: localTime(r.start_local),
+      endLocal: localTime(r.end_local),
+    })),
+  });
   await tx.student.createMany({
     data: mine(data.students).map((st) => ({
       id: st.id,

@@ -87,6 +87,18 @@ export const demoSeedSchema = z.object({
       fixed_meeting_url: z.string().nullable(),
     }),
   ),
+  /** Horario semanal de los profes (0 = lunes). Opcional en seeds antiguos. */
+  availability_rules: z
+    .array(
+      z.object({
+        ...orgScoped,
+        teacher_id: uuid,
+        weekday: z.int().min(0).max(6),
+        start_local: z.string().regex(/^\d{2}:\d{2}$/),
+        end_local: z.string().regex(/^\d{2}:\d{2}$/),
+      }),
+    )
+    .default([]),
   subjects: z.array(z.object({ ...orgScoped, name: z.string() })),
   groups: z.array(
     z.object({

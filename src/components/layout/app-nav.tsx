@@ -2,6 +2,7 @@
 
 import {
   CalendarCheck,
+  Clock,
   House,
   LayoutDashboard,
   type LucideIcon,
@@ -21,6 +22,7 @@ const ICONS: Record<NavIcon, LucideIcon> = {
   admin: Settings2,
   invite: UserPlus,
   classes: CalendarCheck,
+  availability: Clock,
   home: House,
   security: ShieldCheck,
 };

@@ -33,3 +33,18 @@ export function formatDateCL(date: Date): string {
 export function formatDateTimeCL(date: Date): string {
   return format(new TZDate(date, SANTIAGO), "d MMM yyyy, HH:mm", { locale: es });
 }
+
+/** Solo la hora en Chile: "17:00". */
+export function formatTimeCL(date: Date): string {
+  return format(new TZDate(date, SANTIAGO), "HH:mm");
+}
+
+/** Día con nombre en Chile: "lunes 14 de diciembre". */
+export function formatWeekdayCL(date: Date): string {
+  return format(new TZDate(date, SANTIAGO), "EEEE d 'de' MMMM", { locale: es });
+}
+
+/** Clave de día en Chile ("YYYY-MM-DD"), para agrupar por fecha local. */
+export function localDateKey(date: Date): string {
+  return format(new TZDate(date, SANTIAGO), "yyyy-MM-dd");
+}

@@ -1,7 +1,8 @@
 import type { Role } from "@/modules/identity/domain/permissions";
 
 /** Íconos disponibles en el menú (se resuelven en el componente cliente). */
-export type NavIcon = "panel" | "admin" | "invite" | "classes" | "home" | "security";
+export type NavIcon =
+  "panel" | "admin" | "invite" | "classes" | "availability" | "home" | "security";
 
 export type NavItem = { href: string; label: string; icon: NavIcon };
 export type NavSection = { title: string; items: NavItem[] };
@@ -29,7 +30,10 @@ export function navSections(roles: readonly Role[]): NavSection[] {
   if (roles.includes("teacher")) {
     sections.push({
       title: "Profe",
-      items: [{ href: "/profe", label: "Mis clases", icon: "classes" }],
+      items: [
+        { href: "/profe", label: "Mis clases", icon: "classes" },
+        { href: "/profe/disponibilidad", label: "Disponibilidad", icon: "availability" },
+      ],
     });
   }
   if (roles.includes("guardian") || roles.includes("student")) {
