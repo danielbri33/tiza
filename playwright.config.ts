@@ -23,6 +23,8 @@ export default defineConfig({
     command: `pnpm build && pnpm start --port ${PORT}`,
     url: `http://localhost:${PORT}`,
     reuseExistingServer: !process.env.CI,
+    // Better Auth solo acepta peticiones de su propio origen (anti-CSRF).
+    env: { BETTER_AUTH_URL: `http://localhost:${PORT}` },
     timeout: 180_000,
   },
 });

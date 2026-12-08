@@ -12,7 +12,9 @@ export function SignOutButton({ redirectTo = "/ingresar" }: { redirectTo?: strin
     <Button
       variant="outline"
       onClick={async () => {
-        await authClient.signOut();
+        const { error } = await authClient.signOut();
+        // Si falló, la sesión sigue abierta: no fingir que se cerró.
+        if (error) return;
         router.push(redirectTo);
         router.refresh();
       }}

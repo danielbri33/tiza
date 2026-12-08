@@ -10,6 +10,8 @@ export type SessionUser = {
   name: string;
   email: string;
   twoFactorEnabled: boolean;
+  /** Id de la sesión actual (la cookie de demo se ata a ella). */
+  sessionId: string;
 };
 
 /** Sesión actual (o null). Lee la cookie de Better Auth y la valida en la base. */
@@ -17,7 +19,13 @@ export async function getSessionUser(): Promise<SessionUser | null> {
   const session = await getAuth().api.getSession({ headers: await headers() });
   if (!session) return null;
   const { id, name, email, twoFactorEnabled } = session.user;
-  return { id, name, email, twoFactorEnabled: twoFactorEnabled ?? false };
+  return {
+    id,
+    name,
+    email,
+    twoFactorEnabled: twoFactorEnabled ?? false,
+    sessionId: session.session.id,
+  };
 }
 
 /** Exige sesión: si no hay, manda a /ingresar. */

@@ -3,6 +3,7 @@ import { prismaAdapter } from "better-auth/adapters/prisma";
 import { nextCookies } from "better-auth/next-js";
 import { magicLink, twoFactor } from "better-auth/plugins";
 
+import { demoSignIn } from "@/lib/auth-demo";
 import { getDb } from "@/lib/db";
 import { sendEmail } from "@/lib/email";
 import { googleEnabled, serverEnv } from "@/lib/env";
@@ -83,6 +84,8 @@ function createAuth() {
           });
         },
       }),
+      // "Entrar como…" de la demo (no hace nada fuera de DEMO_MODE).
+      demoSignIn(),
       // Debe ir al final: guarda las cookies en Server Actions.
       nextCookies(),
     ],

@@ -2,9 +2,11 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 
 import { AuthCard } from "@/components/auth/auth-card";
+import { DemoButtons } from "@/components/auth/demo-buttons";
 import { LoginForms } from "@/components/auth/login-forms";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { googleEnabled } from "@/lib/env";
+import { Separator } from "@/components/ui/separator";
+import { demoMode, googleEnabled } from "@/lib/env";
 import { safeRedirect } from "@/lib/safe-redirect";
 
 export const metadata: Metadata = { title: "Entrar · Tiza" };
@@ -36,6 +38,12 @@ async function Forms({ searchParams }: Pick<PageProps<"/ingresar">, "searchParam
         redirectTo={safeRedirect(desde)}
         defaultTab={pestana === "familias" || enlace === "enviado" ? "familias" : "personal"}
       />
+      {demoMode() && (
+        <>
+          <Separator />
+          <DemoButtons />
+        </>
+      )}
     </div>
   );
 }

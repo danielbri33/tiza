@@ -68,7 +68,11 @@ export async function requireMember(roles: readonly Role[]): Promise<CurrentMemb
   const current = await getCurrentMember();
   const myRoles = current.actor.roles;
 
-  if (requiresTwoFactor(myRoles) && !current.user.twoFactorEnabled && !(await isDemoSession())) {
+  if (
+    requiresTwoFactor(myRoles) &&
+    !current.user.twoFactorEnabled &&
+    !(await isDemoSession(current.user.sessionId))
+  ) {
     redirect("/cuenta/seguridad?obligatorio=1");
   }
   if (!myRoles.some((role) => roles.includes(role))) {
