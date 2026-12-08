@@ -7,6 +7,7 @@ export type NavIcon =
   | "invite"
   | "groups"
   | "calendar"
+  | "booking"
   | "classes"
   | "availability"
   | "home"
@@ -32,6 +33,7 @@ export function navSections(roles: readonly Role[]): NavSection[] {
       items: [
         { href: "/admin", label: "Resumen", icon: "admin" },
         { href: "/admin/calendario", label: "Calendario", icon: "calendar" },
+        { href: "/admin/reservar", label: "Reservar", icon: "booking" },
         { href: "/admin/grupos", label: "Grupos", icon: "groups" },
         { href: "/admin/invitaciones", label: "Invitaciones", icon: "invite" },
       ],
@@ -50,7 +52,10 @@ export function navSections(roles: readonly Role[]): NavSection[] {
   if (roles.includes("guardian") || roles.includes("student")) {
     sections.push({
       title: "Familia",
-      items: [{ href: "/familia", label: "Inicio", icon: "home" }],
+      items: [
+        { href: "/familia", label: "Inicio", icon: "home" },
+        { href: "/familia/reservar", label: "Reservar", icon: "booking" },
+      ],
     });
   }
   sections.push({
