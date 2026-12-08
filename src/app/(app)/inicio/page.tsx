@@ -1,23 +1,10 @@
-import type { Metadata } from "next";
-import Link from "next/link";
+import { redirect } from "next/navigation";
 
-import { SignOutButton } from "@/components/auth/sign-out-button";
-import { requireSessionUser } from "@/lib/session";
+import { getCurrentMember } from "@/lib/current-member";
+import { roleHome } from "@/modules/identity/domain/role-home";
 
-export const metadata: Metadata = { title: "Inicio · Tiza" };
-
-// Paso provisorio: en el paso 6 /inicio redirige al panel según el rol.
+/** Después de entrar: al panel del rol principal en el espacio activo. */
 export default async function HomePage() {
-  const user = await requireSessionUser();
-  return (
-    <main className="mx-auto flex max-w-xl flex-col gap-4 p-6">
-      <h1 className="text-2xl font-semibold">Hola, {user.name}</h1>
-      <Link href="/cuenta/seguridad" className="underline">
-        Seguridad de la cuenta
-      </Link>
-      <div>
-        <SignOutButton />
-      </div>
-    </main>
-  );
+  const { actor } = await getCurrentMember();
+  redirect(roleHome(actor.roles));
 }
