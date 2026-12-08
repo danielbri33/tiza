@@ -1,3 +1,5 @@
+import { TZDate } from "@date-fns/tz";
+
 /** Un bloque del horario semanal de un grupo, en hora de Chile. */
 export type WeeklySlot = {
   /** 0 = lunes … 6 = domingo (igual que availability_rules). */
@@ -37,20 +39,39 @@ export function generateLessons(
   month: YearMonth,
   holidays: readonly string[],
 ): GeneratedLesson[] {
-  // TODO(tú): implementar. Lo que debe hacer:
-  //  1. Recorrer cada día del mes (en el calendario de Chile, no de UTC).
-  //  2. Para cada día, ver qué weeklySlots caen en su día de la semana
-  //     (ojo: aquí 0 = lunes, pero Date.getDay() usa 0 = domingo).
-  //  3. Saltar los días fuera de [validFrom, validUntil] y los feriados.
-  //  4. Convertir "fecha + startLocal" en hora de Chile a un instante UTC.
-  //     Chile cambia de hora dos veces al año (UTC-3 en verano, UTC-4 en
-  //     invierno): no sumes un offset fijo. Pista: `new TZDate(año, mes-1,
-  //     día, hora, minuto, SCHOOL_TIMEZONE)` de "@date-fns/tz" hace la
-  //     conversión por ti.
-  //  5. endsAt = startsAt + durationMinutes.
-  //  6. Devolver todo ordenado por startsAt.
-  void group;
-  void month;
-  void holidays;
-  throw new Error("generateLessons: pendiente de implementar");
+  const holidaySet = new Set(holidays);
+  const daysInMonth = new Date(Date.UTC(month.year, month.month, 0)).getUTCDate();
+  const lessons: GeneratedLesson[] = [];
+
+  // 1. Recorremos el calendario de Chile como fechas "de pared" (sin hora ni zona).
+  for (let day = 1; day <= daysInMonth; day++) {
+    const date = `${month.year}-${pad(month.month)}-${pad(day)}`;
+
+    // 3. Fuera de vigencia o feriado: no hay clase. Las fechas "YYYY-MM-DD" se
+    //    pueden comparar como texto porque el orden alfabético coincide con el del calendario.
+    if (date < group.validFrom) continue;
+    if (group.validUntil !== null && date > group.validUntil) continue;
+    if (holidaySet.has(date)) continue;
+
+    // 2. getUTCDay() usa 0 = domingo; lo pasamos a 0 = lunes.
+    const weekday = (new Date(Date.UTC(month.year, month.month - 1, day)).getUTCDay() + 6) % 7;
+
+    for (const slot of group.weeklySlots) {
+      if (slot.weekday !== weekday) continue;
+      const [hour = 0, minute = 0] = slot.startLocal.split(":").map(Number);
+      // 4. TZDate sabe qué offset tiene Chile ese día (UTC-3 o UTC-4).
+      const local = new TZDate(month.year, month.month - 1, day, hour, minute, SCHOOL_TIMEZONE);
+      const startsAt = new Date(local.getTime());
+      // 5. La duración se suma en minutos reales.
+      const endsAt = new Date(startsAt.getTime() + group.durationMinutes * 60_000);
+      lessons.push({ startsAt, endsAt });
+    }
+  }
+
+  // 6. Dos bloques el mismo día pueden venir desordenados en weeklySlots.
+  return lessons.sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime());
+}
+
+function pad(n: number): string {
+  return String(n).padStart(2, "0");
 }
