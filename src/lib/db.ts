@@ -68,7 +68,7 @@ export async function withDbContext<T>(
 
   return client.$transaction(async (tx) => {
     // SET LOCAL no acepta parámetros; set_config(..., true) es lo mismo y sí.
-    if (orgId) await tx.$executeRaw`SELECT set_config('app.org_id', ${orgId}, true)`;
+    if (orgId) await setOrgContext(tx, orgId);
     if (userId) await tx.$executeRaw`SELECT set_config('app.user_id', ${userId}, true)`;
     if (tokenHash) {
       await tx.$executeRaw`SELECT set_config('app.invitation_token_hash', ${tokenHash}, true)`;
@@ -101,4 +101,13 @@ export function withUser<T>(
   client: PrismaClient = getDb(),
 ): Promise<T> {
   return withDbContext({ userId }, fn, client);
+}
+
+/**
+ * Fija el espacio en medio de una transacción ya abierta. Sirve cuando el
+ * espacio se descubre adentro (ej. al leer una invitación por su token).
+ */
+export async function setOrgContext(tx: Tx, orgId: string): Promise<void> {
+  const id = uuid.parse(orgId);
+  await tx.$executeRaw`SELECT set_config('app.org_id', ${id}, true)`;
 }

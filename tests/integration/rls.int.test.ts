@@ -25,8 +25,13 @@ describe("RLS: un espacio no ve los datos de otro", () => {
     const fromCumbre = await withOrg(CUMBRE, (tx) => tx.student.findMany(), { client: app });
     const fromIgnacio = await withOrg(IGNACIO, (tx) => tx.student.findMany(), { client: app });
 
-    expect(fromCumbre).toHaveLength(cumbreStudents.length);
-    expect(fromIgnacio).toHaveLength(ignacioStudents.length);
+    // Se compara con lo que ve el dueño de las tablas (otros tests agregan alumnos).
+    const inCumbre = await admin.student.count({ where: { organizationId: CUMBRE } });
+    const inIgnacio = await admin.student.count({ where: { organizationId: IGNACIO } });
+    expect(fromCumbre).toHaveLength(inCumbre);
+    expect(fromIgnacio).toHaveLength(inIgnacio);
+    expect(inCumbre).toBeGreaterThanOrEqual(cumbreStudents.length);
+    expect(inIgnacio).toBeGreaterThanOrEqual(ignacioStudents.length);
     expect(fromCumbre.every((s) => s.organizationId === CUMBRE)).toBe(true);
   });
 
@@ -75,6 +80,9 @@ describe("RLS: un espacio no ve los datos de otro", () => {
   });
 
   it("el dueño de las tablas sí ve todo (por eso la app NO usa ese usuario)", async () => {
-    expect(await admin.student.count()).toBe(seed.students.length);
+    const total = await admin.student.count();
+    const byOrg = await admin.student.groupBy({ by: ["organizationId"] });
+    expect(total).toBeGreaterThanOrEqual(seed.students.length);
+    expect(byOrg.map((g) => g.organizationId).sort()).toEqual([CUMBRE, IGNACIO].sort());
   });
 });

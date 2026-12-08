@@ -18,6 +18,8 @@ export type Action =
   // Invitar / dar de baja personal (resource.staffRole)
   | "staff.invite"
   | "staff.remove"
+  /** Invitar apoderados y alumnos (familias) al espacio. */
+  | "family.invite"
   // Datos de alumnos y apoderados (resource.studentId)
   | "student.view"
   | "student.edit"
@@ -116,6 +118,7 @@ const matrix: Record<Action, Partial<Record<Role, Rule>>> = {
     owner: (_, r) => r.staffRole !== undefined && STAFF_ROLES.includes(r.staffRole),
     admin: (_, r) => r.staffRole === "teacher",
   },
+  "family.invite": { owner: always, admin: always },
 
   "student.view": {
     owner: always,
