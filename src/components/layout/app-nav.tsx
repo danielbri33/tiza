@@ -2,6 +2,7 @@
 
 import {
   CalendarCheck,
+  CalendarDays,
   Clock,
   House,
   LayoutDashboard,
@@ -23,6 +24,7 @@ const ICONS: Record<NavIcon, LucideIcon> = {
   admin: Settings2,
   invite: UserPlus,
   groups: Users,
+  calendar: CalendarDays,
   classes: CalendarCheck,
   availability: Clock,
   home: House,

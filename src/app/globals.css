@@ -128,3 +128,55 @@
     @apply font-sans;
   }
 }
+
+/* FullCalendar con los colores de Tiza */
+.tiza-calendar .fc {
+  --fc-border-color: var(--border);
+  --fc-page-bg-color: var(--background);
+  --fc-neutral-bg-color: var(--muted);
+  --fc-today-bg-color: color-mix(in oklch, var(--primary) 7%, transparent);
+  --fc-now-indicator-color: var(--destructive);
+  --fc-list-event-hover-bg-color: var(--accent);
+  --fc-button-text-color: var(--primary-foreground);
+  --fc-button-bg-color: var(--primary);
+  --fc-button-border-color: var(--primary);
+  --fc-button-hover-bg-color: color-mix(in oklch, var(--primary) 88%, black);
+  --fc-button-hover-border-color: color-mix(in oklch, var(--primary) 88%, black);
+  --fc-button-active-bg-color: color-mix(in oklch, var(--primary) 75%, black);
+  --fc-button-active-border-color: color-mix(in oklch, var(--primary) 75%, black);
+  font-family: inherit;
+}
+.tiza-calendar .fc .fc-toolbar {
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.tiza-calendar .fc .fc-toolbar-title {
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+.tiza-calendar .fc .fc-button {
+  font-size: 0.875rem;
+  text-transform: capitalize;
+}
+.tiza-calendar .fc .fc-button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.tiza-calendar .fc .fc-col-header-cell-cushion,
+.tiza-calendar .fc .fc-daygrid-day-number,
+.tiza-calendar .fc .fc-list-day-text,
+.tiza-calendar .fc .fc-list-day-side-text {
+  color: inherit;
+  display: inline-block;
+}
+/* Solo la primera letra en mayúscula: "10 de diciembre", no "10 De Diciembre". */
+.tiza-calendar .fc .fc-toolbar-title::first-letter,
+.tiza-calendar .fc .fc-col-header-cell-cushion::first-letter,
+.tiza-calendar .fc .fc-list-day-text::first-letter,
+.tiza-calendar .fc .fc-list-day-side-text::first-letter {
+  text-transform: uppercase;
+}
+.tiza-calendar .fc .tiza-cancelled .fc-event-title,
+.tiza-calendar .fc .tiza-cancelled span.font-semibold {
+  text-decoration: line-through;
+}
