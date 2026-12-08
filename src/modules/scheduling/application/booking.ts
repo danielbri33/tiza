@@ -14,6 +14,7 @@ import {
 import { localToUtc } from "../domain/availability";
 import { freeSlotsIn } from "./availability";
 import { SchedulingError, type SchedulingMember } from "./common";
+import { loadSettings } from "./settings";
 
 type Options = { client?: PrismaClient; now?: Date };
 
@@ -137,7 +138,7 @@ export type HoldInput = {
 export type Hold = { id: string; startsAt: Date; endsAt: Date; expiresAt: Date };
 
 /**
- * Retiene un horario libre por 10 minutos. La restricción EXCLUDE de
+ * Retiene un horario libre por los minutos del espacio (10 por defecto). La restricción EXCLUDE de
  * slot_holds garantiza que dos personas no retengan el mismo horario:
  * si llegan a la vez, la segunda recibe `slot_taken`.
  */
@@ -183,6 +184,7 @@ export async function holdSlot(
           throw new SchedulingError("slot_unavailable");
         }
 
+        const { slotHoldMinutes } = await loadSettings(tx, member.organizationId);
         const hold = await tx.slotHold.create({
           data: {
             organizationId: member.organizationId,
@@ -190,7 +192,7 @@ export async function holdSlot(
             studentId: input.studentId,
             startsAt,
             endsAt,
-            expiresAt: holdExpiresAt(now),
+            expiresAt: holdExpiresAt(now, slotHoldMinutes),
           },
         });
         return { id: hold.id, startsAt, endsAt, expiresAt: hold.expiresAt };

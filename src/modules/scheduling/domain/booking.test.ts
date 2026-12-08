@@ -30,6 +30,10 @@ describe("holdExpiresAt", () => {
   it("retiene 10 minutos", () => {
     expect(holdExpiresAt(at("2026-12-07T20:00:00Z"))).toEqual(at("2026-12-07T20:10:00Z"));
   });
+
+  it("usa los minutos configurados del espacio", () => {
+    expect(holdExpiresAt(at("2026-12-07T20:00:00Z"), 15)).toEqual(at("2026-12-07T20:15:00Z"));
+  });
 });
 
 describe("minutesUsed", () => {

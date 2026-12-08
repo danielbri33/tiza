@@ -3,11 +3,11 @@
  * paquete se descuentan los minutos.
  */
 
-/** Minutos que un horario queda retenido mientras se confirma o paga. */
+/** Minutos que un horario queda retenido mientras se confirma o paga (por defecto). */
 export const HOLD_MINUTES = 10;
 
-export function holdExpiresAt(now: Date): Date {
-  return new Date(now.getTime() + HOLD_MINUTES * 60_000);
+export function holdExpiresAt(now: Date, minutes: number = HOLD_MINUTES): Date {
+  return new Date(now.getTime() + minutes * 60_000);
 }
 
 /**

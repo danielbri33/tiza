@@ -17,6 +17,13 @@ const MESSAGES = {
   slot_taken: "Alguien tomó ese horario recién. Elige otro.",
   hold_expired: "Pasaron los 10 minutos y el horario se liberó. Elígelo de nuevo.",
   no_credits: "No hay un paquete vigente con minutos suficientes para esta clase.",
+  not_cancellable: "Esta clase ya no está programada.",
+  already_cancelled: "Ya avisaste la ausencia a esta clase.",
+  lesson_started: "La clase ya empezó: eso es una inasistencia, no una cancelación.",
+  late_reschedule: "Falta menos del plazo para la clase: ya no se puede reagendar, solo cancelar.",
+  group_reschedule: "Las clases de grupo solo las mueve la academia o el profe.",
+  makeup_unavailable: "Esa recuperación ya se usó o venció.",
+  lesson_full: "Esa clase ya no tiene cupo.",
 } as const;
 
 export type SchedulingErrorCode = keyof typeof MESSAGES;

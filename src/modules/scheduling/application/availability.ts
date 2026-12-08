@@ -180,6 +180,8 @@ export type FreeSlotsQuery = {
   to: Date;
   durationMinutes: number;
   stepMinutes?: number;
+  /** Al reagendar: la clase que se mueve no cuenta como ocupada. */
+  ignoreLessonId?: string;
 };
 
 /** Horarios libres dentro de una transacción ya abierta (la usa también la reserva). */
@@ -192,7 +194,12 @@ export async function freeSlotsIn(tx: Tx, input: FreeSlotsQuery, now: Date): Pro
     where: { teacherId, ...range },
   });
   const lessons = await tx.lesson.findMany({
-    where: { teacherId, status: { in: ["scheduled", "completed"] }, ...range },
+    where: {
+      teacherId,
+      status: { in: ["scheduled", "completed"] },
+      ...range,
+      ...(input.ignoreLessonId ? { id: { not: input.ignoreLessonId } } : {}),
+    },
     select: { startsAt: true, endsAt: true },
   });
   const holds = await tx.slotHold.findMany({
