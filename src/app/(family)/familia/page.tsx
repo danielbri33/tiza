@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 
 import { Button } from "@/components/ui/button";
 import { type CurrentMember, requireMember } from "@/lib/current-member";
@@ -9,7 +10,7 @@ import { grantConsentAction } from "./actions";
 
 export const metadata: Metadata = { title: "Familia · Tiza" };
 
-export default async function FamilyHome() {
+async function FamilyHomeContent() {
   const member = await requireMember(["guardian", "student"]);
   const { actor, user } = member;
   const pupils = actor.guardianStudentIds?.length ?? 0;
@@ -56,5 +57,14 @@ async function ConsentRequests({ member }: { member: CurrentMember }) {
         </form>
       ))}
     </div>
+  );
+}
+
+/** Cada página lee la sesión dentro de su propio Suspense (navegación instantánea). */
+export default function FamilyHome() {
+  return (
+    <Suspense fallback={<p className="text-muted-foreground">Cargando…</p>}>
+      <FamilyHomeContent />
+    </Suspense>
   );
 }

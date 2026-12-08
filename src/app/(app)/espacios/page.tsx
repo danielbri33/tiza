@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 
 import { SignOutButton } from "@/components/auth/sign-out-button";
 import { Button } from "@/components/ui/button";
@@ -11,7 +12,7 @@ import { chooseOrganization } from "./actions";
 
 export const metadata: Metadata = { title: "Elige un espacio · Tiza" };
 
-export default async function OrganizationsPage() {
+async function OrganizationsPageContent() {
   const user = await requireSessionUser();
   const organizations = await listMyOrganizations(user.id);
 
@@ -50,5 +51,14 @@ export default async function OrganizationsPage() {
         <SignOutButton />
       </div>
     </main>
+  );
+}
+
+/** Cada página lee la sesión dentro de su propio Suspense (navegación instantánea). */
+export default function OrganizationsPage() {
+  return (
+    <Suspense fallback={<p className="text-muted-foreground">Cargando…</p>}>
+      <OrganizationsPageContent />
+    </Suspense>
   );
 }

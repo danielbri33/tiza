@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Suspense } from "react";
 
 import { requireMember } from "@/lib/current-member";
 
 export const metadata: Metadata = { title: "Administración · Tiza" };
 
-export default async function AdminHome() {
+async function AdminHomeContent() {
   const { organization } = await requireMember(["owner", "admin"]);
   return (
     <section className="flex flex-col gap-4">
@@ -23,5 +24,14 @@ export default async function AdminHome() {
         </li>
       </ul>
     </section>
+  );
+}
+
+/** Cada página lee la sesión dentro de su propio Suspense (navegación instantánea). */
+export default function AdminHome() {
+  return (
+    <Suspense fallback={<p className="text-muted-foreground">Cargando…</p>}>
+      <AdminHomeContent />
+    </Suspense>
   );
 }

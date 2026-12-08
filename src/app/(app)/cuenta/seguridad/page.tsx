@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Suspense } from "react";
 
 import { TwoFactorSetup } from "@/components/auth/two-factor-setup";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -7,7 +8,9 @@ import { requireSessionUser } from "@/lib/session";
 
 export const metadata: Metadata = { title: "Seguridad · Tiza" };
 
-export default async function SecurityPage({ searchParams }: PageProps<"/cuenta/seguridad">) {
+async function SecurityPageContent({
+  searchParams,
+}: Pick<PageProps<"/cuenta/seguridad">, "searchParams">) {
   const user = await requireSessionUser();
   const { obligatorio } = await searchParams;
 
@@ -27,5 +30,14 @@ export default async function SecurityPage({ searchParams }: PageProps<"/cuenta/
         {user.twoFactorEnabled ? "Ir a mi panel" : "Volver"}
       </Link>
     </main>
+  );
+}
+
+/** Cada página lee la sesión dentro de su propio Suspense (navegación instantánea). */
+export default function SecurityPage({ searchParams }: PageProps<"/cuenta/seguridad">) {
+  return (
+    <Suspense fallback={<p className="text-muted-foreground">Cargando…</p>}>
+      <SecurityPageContent searchParams={searchParams} />
+    </Suspense>
   );
 }
