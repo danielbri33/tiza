@@ -376,6 +376,15 @@ describe("Cancelar, reagendar y recuperaciones", () => {
       expect(detail.attendees.map((a) => a.studentId)).toEqual([otherId]);
     });
 
+    it("en una clase de grupo, la apoderada solo ve a su pupilo", async () => {
+      const id = await groupLesson(cl("2027-03-08", "15:00"), [pupilId, otherId]);
+      const detail = await getLesson(guardian, id, { client: app, now: NOW });
+      expect(detail.attendees.map((a) => a.studentId)).toEqual([pupilId]);
+      expect(detail.can.seesAll).toBe(false);
+      const full = await getLesson(owner, id, { client: app, now: NOW });
+      expect(full.attendees).toHaveLength(2);
+    });
+
     it("la apoderada solo ve el detalle de clases de sus pupilos", async () => {
       const id = await groupLesson(cl("2027-03-05", "15:00"), [otherId]);
       await expect(getLesson(guardian, id, { client: app, now: NOW })).rejects.toMatchObject({

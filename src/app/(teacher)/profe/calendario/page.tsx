@@ -20,5 +20,5 @@ export default function TeacherCalendarPage() {
 async function Content() {
   const { actor } = await requireMember(["teacher"]);
   if (!actor.teacherId) return <p>Tu cuenta de profe aún no tiene ficha en este espacio.</p>;
-  return <CalendarView teacherId={actor.teacherId} />;
+  return <CalendarView teacherId={actor.teacherId} lessonBase="/profe/clases" />;
 }

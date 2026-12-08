@@ -50,6 +50,8 @@ export type LessonDetail = {
   events: { type: string; at: Date; actorName: string | null; data: unknown }[];
   /** Lo que puede hacer quien mira la clase. */
   can: {
+    /** Ve a todos los alumnos de la clase (academia y profe). */
+    seesAll: boolean;
     cancelAsTeacher: boolean;
     /** Alumnos por los que puede cancelar (familia o academia). */
     cancelForStudents: string[];
@@ -77,10 +79,15 @@ export async function getLesson(
         },
       });
       if (!lesson) throw new SchedulingError("not_found");
-      const visible =
-        can(member.actor, "lesson.view", { teacherId: lesson.teacherId }) ||
-        lesson.attendees.some((a) => can(member.actor, "lesson.view", { studentId: a.studentId }));
-      if (!visible) throw new SchedulingError("not_found");
+      // La academia y el profe ven a todo el curso; la familia, solo a sus alumnos
+      // (los nombres de otros alumnos, muchas veces menores, no son suyos).
+      const seesAll = can(member.actor, "lesson.view", { teacherId: lesson.teacherId });
+      const attendees = seesAll
+        ? lesson.attendees
+        : lesson.attendees.filter((a) =>
+            can(member.actor, "lesson.view", { studentId: a.studentId }),
+          );
+      if (attendees.length === 0 && !seesAll) throw new SchedulingError("not_found");
 
       const settings = await loadSettings(tx, member.organizationId);
       const scheduled = lesson.status === "scheduled";
@@ -103,24 +110,33 @@ export async function getLesson(
         status: lesson.status,
         modality: lesson.modality,
         cancellationReason: lesson.cancellationReason,
-        attendees: lesson.attendees
+        attendees: attendees
           .map((a) => ({
             studentId: a.studentId,
             name: a.student.user.name,
             attendance: a.attendance,
           }))
           .sort((a, b) => a.name.localeCompare(b.name, "es")),
-        events: lesson.events.map((e) => ({
-          type: e.type,
-          at: e.at,
-          actorName: e.actor?.name ?? null,
-          data: e.data,
-        })),
+        events: lesson.events
+          .filter((e) => {
+            if (seesAll) return true;
+            const studentId = (e.data as { studentId?: unknown } | null)?.studentId;
+            return (
+              typeof studentId !== "string" || attendees.some((a) => a.studentId === studentId)
+            );
+          })
+          .map((e) => ({
+            type: e.type,
+            at: e.at,
+            actorName: e.actor?.name ?? null,
+            data: e.data,
+          })),
         can: {
+          seesAll,
           cancelAsTeacher: scheduled && staff,
           cancelForStudents:
             scheduled && future
-              ? lesson.attendees
+              ? attendees
                   .filter(
                     (a) =>
                       a.attendance === "pending" &&

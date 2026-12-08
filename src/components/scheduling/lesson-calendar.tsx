@@ -6,6 +6,7 @@ import dayGridPlugin from "@fullcalendar/daygrid";
 import listPlugin from "@fullcalendar/list";
 import FullCalendar from "@fullcalendar/react";
 import timeGridPlugin from "@fullcalendar/timegrid";
+import { useRouter } from "next/navigation";
 import { useCallback, useState } from "react";
 
 import { wallTimeCL } from "@/lib/format-wall";
@@ -30,11 +31,15 @@ type LessonProps = {
 export default function LessonCalendar({
   teacherId,
   teachers = [],
+  lessonBase,
 }: {
   /** Fijo: calendario de un profe. Sin él y con `teachers`: general con filtro. */
   teacherId?: string;
   teachers?: CalendarTeacher[];
+  /** Ruta del detalle de clase ("/admin/clases"): al hacer clic se abre. */
+  lessonBase: string;
 }) {
+  const router = useRouter();
   const [filter, setFilter] = useState<string>("");
   const [error, setError] = useState<string | null>(null);
   const [mobile] = useState(() => window.matchMedia("(max-width: 767px)").matches);
@@ -144,6 +149,10 @@ export default function LessonCalendar({
               textColor: cancelled ? "var(--muted-foreground)" : "#fff",
               classNames: cancelled ? ["tiza-cancelled"] : [],
             };
+          }}
+          eventClick={(info) => {
+            info.jsEvent.preventDefault();
+            router.push(`${lessonBase}/${info.event.id}`);
           }}
           eventContent={(arg) => <LessonContent arg={arg} showTeacher={!teacherId} />}
         />

@@ -26,5 +26,10 @@ export default function AdminCalendarPage() {
 async function Content() {
   const { organization, actor } = await requireMember(["owner", "admin"]);
   const { teachers } = await groupFormOptions({ organizationId: organization.id, actor });
-  return <CalendarView teachers={teachers.map((t) => ({ id: t.id, name: t.displayName }))} />;
+  return (
+    <CalendarView
+      lessonBase="/admin/clases"
+      teachers={teachers.map((t) => ({ id: t.id, name: t.displayName }))}
+    />
+  );
 }
