@@ -22,13 +22,12 @@ for (const persona of PERSONAS) {
   });
 }
 
-test("la dueña de la demo puede ir a Administración y a las invitaciones", async ({ page }) => {
+test("la dueña de la demo llega a las invitaciones desde el menú", async ({ page }) => {
   await page.goto("/ingresar");
   await page.getByRole("button", { name: "Entrar como dueña" }).click();
   await expect(page).toHaveURL("/dueno");
 
-  await page.getByRole("link", { name: "Administración" }).click();
-  await page.getByRole("link", { name: "Invitar personas" }).click();
+  await page.getByRole("link", { name: "Invitaciones" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Invitaciones" })).toBeVisible();
 });
 

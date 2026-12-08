@@ -18,18 +18,6 @@ export function roleHome(roles: readonly Role[]): string {
   return top ? ROLE_AREAS[top].path : "/espacios";
 }
 
-/**
- * Paneles distintos a los que puede entrar (para el menú). El dueño también
- * entra a Administración: puede hacer todo lo que hace el admin.
- */
-export function roleAreas(roles: readonly Role[]): { path: string; label: string }[] {
-  const seen = new Set<string>();
-  const effective = roles.includes("owner") ? [...roles, "admin" as const] : roles;
-  return ROLE_PRIORITY.filter((role) => effective.includes(role))
-    .map((role) => ROLE_AREAS[role])
-    .filter((area) => !seen.has(area.path) && seen.add(area.path));
-}
-
 /** ¿Este rol exige 2FA? (dueño y admin, sección 2 de la SPEC) */
 export function requiresTwoFactor(roles: readonly Role[]): boolean {
   return roles.includes("owner") || roles.includes("admin");

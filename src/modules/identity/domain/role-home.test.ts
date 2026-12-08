@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { requiresTwoFactor, roleAreas, roleHome } from "./role-home";
+import { requiresTwoFactor, roleHome } from "./role-home";
 
 describe("roleHome", () => {
   it("lleva al panel del rol de mayor jerarquía", () => {
@@ -11,20 +11,6 @@ describe("roleHome", () => {
 
   it("sin roles, al selector de espacio", () => {
     expect(roleHome([])).toBe("/espacios");
-  });
-});
-
-describe("roleAreas", () => {
-  it("no repite el área de familias si es apoderado y alumno a la vez", () => {
-    expect(roleAreas(["student", "guardian"])).toEqual([{ path: "/familia", label: "Familia" }]);
-  });
-
-  it("lista las áreas en orden de jerarquía", () => {
-    expect(roleAreas(["guardian", "teacher"]).map((a) => a.path)).toEqual(["/profe", "/familia"]);
-  });
-
-  it("el dueño también ve Administración", () => {
-    expect(roleAreas(["owner"]).map((a) => a.path)).toEqual(["/dueno", "/admin"]);
   });
 });
 

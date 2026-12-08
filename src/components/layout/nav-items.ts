@@ -1,0 +1,53 @@
+import type { Role } from "@/modules/identity/domain/permissions";
+
+/** Íconos disponibles en el menú (se resuelven en el componente cliente). */
+export type NavIcon = "panel" | "admin" | "invite" | "classes" | "home" | "security";
+
+export type NavItem = { href: string; label: string; icon: NavIcon };
+export type NavSection = { title: string; items: NavItem[] };
+
+/**
+ * Menú según los roles en el espacio activo. Cada fase agrega sus pantallas
+ * aquí (calendario, grupos, cobranza…). El dueño ve también Administración.
+ */
+export function navSections(roles: readonly Role[]): NavSection[] {
+  const sections: NavSection[] = [];
+  const isOwner = roles.includes("owner");
+
+  if (isOwner) {
+    sections.push({ title: "Dueño", items: [{ href: "/dueno", label: "Panel", icon: "panel" }] });
+  }
+  if (isOwner || roles.includes("admin")) {
+    sections.push({
+      title: "Administración",
+      items: [
+        { href: "/admin", label: "Resumen", icon: "admin" },
+        { href: "/admin/invitaciones", label: "Invitaciones", icon: "invite" },
+      ],
+    });
+  }
+  if (roles.includes("teacher")) {
+    sections.push({
+      title: "Profe",
+      items: [{ href: "/profe", label: "Mis clases", icon: "classes" }],
+    });
+  }
+  if (roles.includes("guardian") || roles.includes("student")) {
+    sections.push({
+      title: "Familia",
+      items: [{ href: "/familia", label: "Inicio", icon: "home" }],
+    });
+  }
+  sections.push({
+    title: "Cuenta",
+    items: [{ href: "/cuenta/seguridad", label: "Seguridad", icon: "security" }],
+  });
+  return sections;
+}
+
+/** ¿El enlace corresponde a la página actual? (la raíz de un área solo si es exacta) */
+export function isActive(href: string, pathname: string): boolean {
+  if (pathname === href) return true;
+  const isAreaRoot = href.split("/").filter(Boolean).length === 1;
+  return !isAreaRoot && pathname.startsWith(`${href}/`);
+}
