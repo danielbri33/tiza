@@ -40,7 +40,7 @@ export type GroupSummary = {
   validUntil: string | null;
 };
 
-const weeklySlots = (value: Prisma.JsonValue): WeeklySlot[] =>
+export const weeklySlots = (value: Prisma.JsonValue): WeeklySlot[] =>
   Array.isArray(value)
     ? value.flatMap((v) =>
         v &&

@@ -40,10 +40,10 @@ describe("seed de demo", () => {
     expect(await admin.lessonAttendee.count({ where: { lessonId: { in: seedLessons } } })).toBe(
       seed.attendance.length,
     );
+    // Solo los asientos del seed: otros tests registran cargos y pagos.
     const lines = seed.journal_entries.reduce((n, e) => n + e.lines.length, 0);
-    expect(
-      await admin.journalLine.count({ where: { entry: { description: { not: "Prueba" } } } }),
-    ).toBe(lines);
+    const seedEntries = seed.journal_entries.map((e) => e.id);
+    expect(await admin.journalLine.count({ where: { entryId: { in: seedEntries } } })).toBe(lines);
   });
 
   it("el ledger completo suma cero", async () => {

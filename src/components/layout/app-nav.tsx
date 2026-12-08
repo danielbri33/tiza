@@ -14,6 +14,7 @@ import {
   ShieldCheck,
   UserPlus,
   Users,
+  Wallet,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -31,6 +32,7 @@ const ICONS: Record<NavIcon, LucideIcon> = {
   calendar: CalendarDays,
   booking: CalendarPlus,
   attendance: ClipboardCheck,
+  billing: Wallet,
   classes: CalendarCheck,
   availability: Clock,
   home: House,

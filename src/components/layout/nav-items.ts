@@ -9,6 +9,7 @@ export type NavIcon =
   | "calendar"
   | "booking"
   | "attendance"
+  | "billing"
   | "classes"
   | "availability"
   | "home"
@@ -36,6 +37,7 @@ export function navSections(roles: readonly Role[]): NavSection[] {
         { href: "/admin/calendario", label: "Calendario", icon: "calendar" },
         { href: "/admin/reservar", label: "Reservar", icon: "booking" },
         { href: "/admin/asistencia", label: "Asistencia", icon: "attendance" },
+        { href: "/admin/cobros", label: "Cobros", icon: "billing" },
         { href: "/admin/grupos", label: "Grupos", icon: "groups" },
         { href: "/admin/invitaciones", label: "Invitaciones", icon: "invite" },
       ],
