@@ -425,6 +425,7 @@ model Organization {
   sheetConnections       SheetConnection[]
   sheetRowLinks          SheetRowLink[]
   importJobs             ImportJob[]
+  paymentCredentials     PaymentCredential[]
 
   @@map("organizations")
 }
@@ -1019,6 +1020,23 @@ model WebhookEvent {
 
   @@unique([provider, externalEventId])
   @@map("webhook_events")
+}
+
+/// Credenciales de un proveedor de pagos (Mercado Pago) por espacio.
+/// Los secretos se guardan cifrados con AES-256-GCM (src/lib/crypto.ts).
+model PaymentCredential {
+  organizationId   String   @map("organization_id") @db.Uuid
+  provider         String
+  accessTokenEnc   String   @map("access_token_enc")
+  webhookSecretEnc String   @map("webhook_secret_enc")
+  /// true = credenciales de producción; false = de prueba.
+  liveMode         Boolean  @default(false) @map("live_mode")
+  updatedAt        DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@id([organizationId, provider])
+  @@map("payment_credentials")
 }
 
 /// Reembolso: solo lo aprueba el dueño; se registra como asiento de reverso.

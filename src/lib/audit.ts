@@ -13,6 +13,7 @@ export type AuditAction =
   | "enrollment.end"
   | "attendance.correct"
   | "payment.refund"
+  | "payment.credentials"
   | "payroll.approve";
 
 const REQUIRES_REASON: ReadonlySet<AuditAction> = new Set([

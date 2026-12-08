@@ -38,3 +38,22 @@ export function googleEnabled(): boolean {
 export function demoMode(): boolean {
   return process.env.DEMO_MODE === "true";
 }
+
+/**
+ * Clave para cifrar credenciales guardadas en la base (32 bytes en base64).
+ * Genera una con:
+ *   node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
+ */
+export function credentialsKey(): string {
+  const key = process.env.CREDENTIALS_KEY;
+  if (!key) throw new Error("Falta la variable CREDENTIALS_KEY (ver .env.example).");
+  return key;
+}
+
+/** URL pública de la app, para enlaces de retorno y webhooks. */
+export function appUrl(): string {
+  return (process.env.APP_URL ?? process.env.BETTER_AUTH_URL ?? "http://localhost:3000").replace(
+    /\/$/,
+    "",
+  );
+}

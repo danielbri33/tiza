@@ -27,7 +27,13 @@ export function navSections(roles: readonly Role[]): NavSection[] {
   const isOwner = roles.includes("owner");
 
   if (isOwner) {
-    sections.push({ title: "Dueño", items: [{ href: "/dueno", label: "Panel", icon: "panel" }] });
+    sections.push({
+      title: "Dueño",
+      items: [
+        { href: "/dueno", label: "Panel", icon: "panel" },
+        { href: "/dueno/pagos", label: "Pagos en línea", icon: "billing" },
+      ],
+    });
   }
   if (isOwner || roles.includes("admin")) {
     sections.push({
