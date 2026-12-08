@@ -9,6 +9,7 @@ import {
   Settings2,
   ShieldCheck,
   UserPlus,
+  Users,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -21,6 +22,7 @@ const ICONS: Record<NavIcon, LucideIcon> = {
   panel: LayoutDashboard,
   admin: Settings2,
   invite: UserPlus,
+  groups: Users,
   classes: CalendarCheck,
   availability: Clock,
   home: House,

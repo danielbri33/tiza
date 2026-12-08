@@ -2,7 +2,7 @@ import type { Role } from "@/modules/identity/domain/permissions";
 
 /** Íconos disponibles en el menú (se resuelven en el componente cliente). */
 export type NavIcon =
-  "panel" | "admin" | "invite" | "classes" | "availability" | "home" | "security";
+  "panel" | "admin" | "invite" | "groups" | "classes" | "availability" | "home" | "security";
 
 export type NavItem = { href: string; label: string; icon: NavIcon };
 export type NavSection = { title: string; items: NavItem[] };
@@ -23,6 +23,7 @@ export function navSections(roles: readonly Role[]): NavSection[] {
       title: "Administración",
       items: [
         { href: "/admin", label: "Resumen", icon: "admin" },
+        { href: "/admin/grupos", label: "Grupos", icon: "groups" },
         { href: "/admin/invitaciones", label: "Invitaciones", icon: "invite" },
       ],
     });
