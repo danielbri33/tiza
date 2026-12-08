@@ -29,9 +29,10 @@ const pupilId = link.student_id;
 
 const [studentB, studentC, studentD] = inCumbre(seed.students).filter((s) => s.id !== pupilId);
 
-// "Ahora" fijo: lunes 4 de enero de 2027. Las clases se reservan la semana del 11.
-const NOW = new Date("2027-01-04T15:00:00Z");
-const WEEK = { from: new Date("2027-01-11T03:00:00Z"), to: new Date("2027-01-17T03:00:00Z") };
+// "Ahora" fijo: lunes 11 de enero de 2027. Las clases se reservan la semana del 18
+// (el 11 lo usa constraints.int.test.ts).
+const NOW = new Date("2027-01-11T15:00:00Z");
+const WEEK = { from: new Date("2027-01-18T03:00:00Z"), to: new Date("2027-01-24T03:00:00Z") };
 const minutes = (n: number) => n * 60_000;
 
 describe("Reserva puntual", () => {
@@ -230,7 +231,7 @@ describe("Reserva puntual", () => {
         {
           teacherId: teacher.id,
           studentId: studentB!.id,
-          startsAt: new Date("2027-01-12T06:00:00Z"),
+          startsAt: new Date("2027-01-19T06:00:00Z"),
           durationMinutes: 60,
         },
         { client: app, now: NOW },

@@ -51,8 +51,11 @@ describe("restricciones en la base de datos", () => {
 
   beforeAll(async () => {
     ({ app, admin } = await connectAndSeed());
-    // Cada test usa horarios propios del 2027-01-11: se limpian antes de empezar.
-    await admin.lesson.deleteMany({ where: { startsAt: { gte: new Date("2027-01-11") } } });
+    // Cada test usa horarios propios del 2027-01-11: se limpian antes de empezar
+    // (solo ese día: otros archivos de test usan otras fechas de 2027).
+    await admin.lesson.deleteMany({
+      where: { startsAt: { gte: new Date("2027-01-11"), lt: new Date("2027-01-12") } },
+    });
   });
 
   afterAll(async () => {
