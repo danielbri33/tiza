@@ -1,0 +1,32 @@
+import type { PrismaClient } from "@/generated/prisma/client";
+import { type Tx, withOrg } from "@/lib/db";
+import type { Actor } from "@/modules/identity/domain/permissions";
+
+/** Quién usa un caso de uso de cobros: su espacio y su Actor para can(). */
+export type BillingMember = { organizationId: string; actor: Actor };
+
+export type BillingOptions = { client?: PrismaClient; now?: Date };
+
+const MESSAGES = {
+  forbidden: "No tienes permiso para hacer esto.",
+  not_found: "No encontramos lo que buscas en este espacio.",
+  already_reversed: "Ese movimiento ya fue anulado.",
+} as const;
+
+export type BillingErrorCode = keyof typeof MESSAGES;
+
+/** Error esperado de cobros (se muestra a la persona). */
+export class BillingError extends Error {
+  constructor(readonly code: BillingErrorCode) {
+    super(MESSAGES[code]);
+    this.name = "BillingError";
+  }
+}
+
+export function runAs<T>(
+  member: BillingMember,
+  fn: (tx: Tx) => Promise<T>,
+  client?: PrismaClient,
+): Promise<T> {
+  return withOrg(member.organizationId, fn, { client, userId: member.actor.userId });
+}

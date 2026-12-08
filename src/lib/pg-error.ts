@@ -22,3 +22,6 @@ export function pgCode(error: unknown): string | undefined {
 
 /** ¿El error es la restricción EXCLUDE (dos reservas del mismo profe que se pisan)? */
 export const isExclusionViolation = (error: unknown) => pgCode(error) === "23P01";
+
+/** ¿El error es una restricción UNIQUE (ej. un webhook o un reverso repetido)? */
+export const isUniqueViolation = (error: unknown) => pgCode(error) === "23505";
