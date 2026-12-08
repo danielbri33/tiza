@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { formatCLP } from "./format";
+import { formatCLP, formatDateCL, formatDateTimeCL } from "./format";
 
 describe("formatCLP", () => {
   it("usa punto como separador de miles y sin decimales", () => {
@@ -17,5 +17,18 @@ describe("formatCLP", () => {
 
   it("rechaza montos con decimales", () => {
     expect(() => formatCLP(1500.5)).toThrow(RangeError);
+  });
+});
+
+describe("formatDateCL / formatDateTimeCL", () => {
+  it("muestra la fecha de Santiago, no la de UTC", () => {
+    // 02:30 UTC del 15 = 23:30 del 14 en Santiago (verano, UTC-3).
+    const date = new Date("2026-12-15T02:30:00Z");
+    expect(formatDateCL(date)).toBe("14 dic 2026");
+    expect(formatDateTimeCL(date)).toBe("14 dic 2026, 23:30");
+  });
+
+  it("respeta el horario de invierno (UTC-4)", () => {
+    expect(formatDateTimeCL(new Date("2026-07-01T16:00:00Z"))).toBe("1 jul 2026, 12:00");
   });
 });

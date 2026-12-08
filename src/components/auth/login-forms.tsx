@@ -17,9 +17,15 @@ type Props = {
   redirectTo: string;
 };
 
-export function LoginForms({ googleEnabled, redirectTo }: Props) {
+type Tab = "personal" | "familias";
+
+export function LoginForms({
+  googleEnabled,
+  redirectTo,
+  defaultTab = "personal",
+}: Props & { defaultTab?: Tab }) {
   return (
-    <Tabs defaultValue="personal">
+    <Tabs defaultValue={defaultTab}>
       <TabsList className="w-full">
         <TabsTrigger value="personal">Personal</TabsTrigger>
         <TabsTrigger value="familias">Familias</TabsTrigger>
@@ -28,7 +34,7 @@ export function LoginForms({ googleEnabled, redirectTo }: Props) {
         <StaffLogin googleEnabled={googleEnabled} redirectTo={redirectTo} />
       </TabsContent>
       <TabsContent value="familias" className="pt-4">
-        <FamilyLogin />
+        <FamilyLogin redirectTo={redirectTo} />
       </TabsContent>
     </Tabs>
   );
@@ -112,7 +118,7 @@ function StaffLogin({ googleEnabled, redirectTo }: Props) {
   );
 }
 
-function FamilyLogin() {
+function FamilyLogin({ redirectTo }: { redirectTo: string }) {
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -123,7 +129,7 @@ function FamilyLogin() {
     setPending(true);
     setError(null);
 
-    const { error } = await authClient.signIn.magicLink({ email, callbackURL: "/inicio" });
+    const { error } = await authClient.signIn.magicLink({ email, callbackURL: redirectTo });
     setPending(false);
 
     if (error?.status === 429) {

@@ -222,19 +222,21 @@ export async function getInvitationByToken(
       if (!invitation) return null;
       await setOrgContext(tx, invitation.organizationId);
 
-      const [organization, user, student] = await Promise.all([
-        tx.organization.findUniqueOrThrow({
-          where: { id: invitation.organizationId },
-          select: { name: true },
-        }),
-        tx.user.findUnique({ where: { email: invitation.email }, select: { id: true } }),
-        invitation.studentId
-          ? tx.student.findUnique({
-              where: { id: invitation.studentId },
-              select: { isMinor: true, user: { select: { name: true } } },
-            })
-          : null,
-      ]);
+      // Una transacción usa una sola conexión: las consultas van una tras otra.
+      const organization = await tx.organization.findUniqueOrThrow({
+        where: { id: invitation.organizationId },
+        select: { name: true },
+      });
+      const user = await tx.user.findUnique({
+        where: { email: invitation.email },
+        select: { id: true },
+      });
+      const student = invitation.studentId
+        ? await tx.student.findUnique({
+            where: { id: invitation.studentId },
+            select: { isMinor: true, user: { select: { name: true } } },
+          })
+        : null;
 
       return {
         email: invitation.email,
@@ -501,4 +503,36 @@ export async function pendingConsents(
     { client, userId: actor.userId },
   );
   return students.map((s) => ({ studentId: s.id, name: s.user.name }));
+}
+
+// ── Opciones del formulario ─────────────────────────────────────────
+
+/** Roles que esta persona puede invitar, en orden de jerarquía. */
+export function invitableRoles(actor: Actor): Role[] {
+  const all: Role[] = ["owner", "admin", "teacher", "guardian", "student"];
+  return all.filter((role) =>
+    isStaffRole(role)
+      ? can(actor, "staff.invite", { staffRole: role })
+      : can(actor, "family.invite"),
+  );
+}
+
+/** Alumnos del espacio, para vincular a un apoderado. */
+export async function listStudentOptions(
+  inviter: InviterMember,
+  { client }: { client?: PrismaClient } = {},
+): Promise<{ id: string; name: string; isMinor: boolean }[]> {
+  const { actor, organizationId } = inviter;
+  if (!can(actor, "family.invite")) return [];
+  const students = await withOrg(
+    organizationId,
+    (tx) =>
+      tx.student.findMany({
+        select: { id: true, isMinor: true, user: { select: { name: true } } },
+      }),
+    { client, userId: actor.userId },
+  );
+  return students
+    .map((s) => ({ id: s.id, name: s.user.name, isMinor: s.isMinor }))
+    .sort((a, b) => a.name.localeCompare(b.name, "es"));
 }

@@ -22,6 +22,10 @@ describe("roleAreas", () => {
   it("lista las áreas en orden de jerarquía", () => {
     expect(roleAreas(["guardian", "teacher"]).map((a) => a.path)).toEqual(["/profe", "/familia"]);
   });
+
+  it("el dueño también ve Administración", () => {
+    expect(roleAreas(["owner"]).map((a) => a.path)).toEqual(["/dueno", "/admin"]);
+  });
 });
 
 describe("requiresTwoFactor", () => {

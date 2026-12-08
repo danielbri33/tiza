@@ -18,6 +18,20 @@ import { requireSessionUser, type SessionUser } from "@/lib/session";
 /** Cookie con el espacio elegido. Se revisa contra las membresías en cada petición. */
 export const ACTIVE_ORG_COOKIE = "tiza_org";
 
+/**
+ * Guarda el espacio elegido. Solo usar en Server Actions y después de
+ * comprobar que la persona es miembro (igual se revisa en cada petición).
+ */
+export async function setActiveOrganization(organizationId: string): Promise<void> {
+  (await cookies()).set(ACTIVE_ORG_COOKIE, organizationId, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: 60 * 60 * 24 * 365,
+  });
+}
+
 export type CurrentMember = Member & {
   user: SessionUser;
   organizations: MyOrganization[];

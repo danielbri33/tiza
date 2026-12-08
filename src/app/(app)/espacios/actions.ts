@@ -1,10 +1,9 @@
 "use server";
 
-import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 
-import { ACTIVE_ORG_COOKIE } from "@/lib/current-member";
+import { setActiveOrganization } from "@/lib/current-member";
 import { listMyOrganizations } from "@/modules/identity/application/membership";
 import { requireSessionUser } from "@/lib/session";
 
@@ -22,12 +21,6 @@ export async function chooseOrganization(formData: FormData): Promise<void> {
     redirect("/espacios");
   }
 
-  (await cookies()).set(ACTIVE_ORG_COOKIE, organizationId, {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    path: "/",
-    maxAge: 60 * 60 * 24 * 365,
-  });
+  await setActiveOrganization(organizationId);
   redirect("/inicio");
 }

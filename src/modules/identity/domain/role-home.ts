@@ -18,10 +18,14 @@ export function roleHome(roles: readonly Role[]): string {
   return top ? ROLE_AREAS[top].path : "/espacios";
 }
 
-/** Paneles distintos a los que puede entrar (para el menú). */
+/**
+ * Paneles distintos a los que puede entrar (para el menú). El dueño también
+ * entra a Administración: puede hacer todo lo que hace el admin.
+ */
 export function roleAreas(roles: readonly Role[]): { path: string; label: string }[] {
   const seen = new Set<string>();
-  return ROLE_PRIORITY.filter((role) => roles.includes(role))
+  const effective = roles.includes("owner") ? [...roles, "admin" as const] : roles;
+  return ROLE_PRIORITY.filter((role) => effective.includes(role))
     .map((role) => ROLE_AREAS[role])
     .filter((area) => !seen.has(area.path) && seen.add(area.path));
 }
@@ -30,3 +34,12 @@ export function roleAreas(roles: readonly Role[]): { path: string; label: string
 export function requiresTwoFactor(roles: readonly Role[]): boolean {
   return roles.includes("owner") || roles.includes("admin");
 }
+
+/** Nombre del rol para mostrar a las personas. */
+export const ROLE_LABELS = {
+  owner: "Dueño/a",
+  admin: "Administración",
+  teacher: "Profe",
+  guardian: "Apoderado/a",
+  student: "Alumno/a",
+} as const satisfies Record<Role, string>;
