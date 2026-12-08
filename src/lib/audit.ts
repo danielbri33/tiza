@@ -10,6 +10,7 @@ export type AuditAction =
   | "invitation.accept"
   | "consent.grant"
   | "membership.remove"
+  | "enrollment.end"
   | "attendance.correct"
   | "payment.refund"
   | "payroll.approve";

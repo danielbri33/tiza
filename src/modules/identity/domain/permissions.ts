@@ -26,6 +26,8 @@ export type Action =
   // Disponibilidad del profe (resource.teacherId)
   | "availability.view"
   | "availability.edit"
+  /** Crear grupos, inscribir alumnos y generar las clases del mes. */
+  | "group.manage"
   // Ver clases y reservar / cancelar / reagendar (resource.teacherId o studentId)
   | "lesson.view"
   | "booking.manage"
@@ -119,6 +121,7 @@ const matrix: Record<Action, Partial<Record<Role, Rule>>> = {
     admin: (_, r) => r.staffRole === "teacher",
   },
   "family.invite": { owner: always, admin: always },
+  "group.manage": { owner: always, admin: always },
 
   "student.view": {
     owner: always,

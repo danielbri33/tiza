@@ -35,7 +35,11 @@ describe("seed de demo", () => {
   });
 
   it("carga las asistencias y los asientos completos", async () => {
-    expect(await admin.lessonAttendee.count()).toBe(seed.attendance.length);
+    // Solo las clases del seed: otros tests crean clases nuevas.
+    const seedLessons = seed.lessons.map((l) => l.id);
+    expect(await admin.lessonAttendee.count({ where: { lessonId: { in: seedLessons } } })).toBe(
+      seed.attendance.length,
+    );
     const lines = seed.journal_entries.reduce((n, e) => n + e.lines.length, 0);
     expect(
       await admin.journalLine.count({ where: { entry: { description: { not: "Prueba" } } } }),

@@ -40,6 +40,8 @@ const MATRIX: Row[] = [
   ["staff.remove", own, Y, Y, n, n, n, n],
   // Altas de familias (solo por invitación): las hacen dueño y admin
   ["family.invite", own, Y, Y, n, n, n, n],
+  // Grupos e inscripciones (parte de "reservar" en la SPEC): dueño y admin
+  ["group.manage", own, Y, Y, n, n, n, n],
   // Datos de alumnos: ✅ ✅ · 👁 sus alumnos · ✅ contacto de sus pupilos · 👁 suyos
   ["student.view", own, Y, Y, Y, Y, Y, Y],
   ["student.edit", own, Y, Y, n, Y, n, n],

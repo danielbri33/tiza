@@ -1,7 +1,7 @@
 import type { PrismaClient } from "@/generated/prisma/client";
 import { type Tx, withOrg } from "@/lib/db";
 import { emitEvent } from "@/lib/outbox";
-import { type Actor, can } from "@/modules/identity/domain/permissions";
+import { can } from "@/modules/identity/domain/permissions";
 
 import {
   type AvailabilityExceptionInput,
@@ -10,24 +10,11 @@ import {
   freeSlots,
 } from "../domain/availability";
 import type { Interval } from "../domain/intervals";
+import { SchedulingError, type SchedulingMember } from "./common";
 
-export type SchedulingMember = { organizationId: string; actor: Actor };
+export { SchedulingError, type SchedulingMember } from "./common";
+
 type Options = { client?: PrismaClient; now?: Date };
-
-const MESSAGES = {
-  forbidden: "No tienes permiso para ver o cambiar esta disponibilidad.",
-  teacher_not_found: "Ese profe no existe en este espacio.",
-  overlap: "Hay dos bloques del mismo día que se pisan.",
-  invalid_range: "El término debe ser después del inicio.",
-  not_found: "Esa excepción no existe.",
-} as const;
-
-export class SchedulingError extends Error {
-  constructor(readonly code: keyof typeof MESSAGES) {
-    super(MESSAGES[code]);
-    this.name = "SchedulingError";
-  }
-}
 
 // ── Conversión de columnas `time` (Prisma las entrega como 1970-01-01 UTC) ──
 
