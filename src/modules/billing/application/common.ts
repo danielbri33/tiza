@@ -12,6 +12,8 @@ const MESSAGES = {
   not_found: "No encontramos lo que buscas en este espacio.",
   already_reversed: "Ese movimiento ya fue anulado.",
   no_single_plan: "Este espacio no vende clases sueltas.",
+  nothing_owed: "No hay nada pendiente por pagar.",
+  payments_not_configured: "La academia todavía no activa los pagos en línea.",
 } as const;
 
 export type BillingErrorCode = keyof typeof MESSAGES;
