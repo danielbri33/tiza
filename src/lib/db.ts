@@ -13,8 +13,8 @@ export function createDbClient(connectionString: string): PrismaClient {
 
 /**
  * Cliente compartido de la app (usuario tiza_app, con RLS). Se crea al primer
- * uso y en desarrollo se guarda en globalThis para no abrir una conexión
- * nueva cada vez que Next.js recarga un módulo.
+ * uso y se guarda en globalThis: así hay UN pool de conexiones por proceso
+ * (en desarrollo, además, sobrevive a las recargas de módulos de Next.js).
  */
 const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
 
@@ -25,11 +25,8 @@ export function getDb(): PrismaClient {
   if (!connectionString) {
     throw new Error("Falta la variable DATABASE_URL (ver .env.example).");
   }
-  const client = createDbClient(connectionString);
-  if (process.env.NODE_ENV !== "production") {
-    globalForPrisma.prisma = client;
-  }
-  return client;
+  globalForPrisma.prisma = createDbClient(connectionString);
+  return globalForPrisma.prisma;
 }
 
 const uuid = z.uuid();
