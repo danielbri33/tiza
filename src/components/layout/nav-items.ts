@@ -66,6 +66,7 @@ export function navSections(roles: readonly Role[]): NavSection[] {
         { href: "/familia", label: "Inicio", icon: "home" },
         { href: "/familia/clases", label: "Clases", icon: "classes" },
         { href: "/familia/reservar", label: "Reservar", icon: "booking" },
+        { href: "/familia/pagos", label: "Pagos", icon: "billing" },
       ],
     });
   }
