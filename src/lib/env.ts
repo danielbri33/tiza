@@ -26,7 +26,15 @@ export function serverEnv(): ServerEnv {
   return cached;
 }
 
+/**
+ * ¿Está configurado Google? Lee process.env directo (sin validar el resto),
+ * así se puede usar al renderizar páginas públicas.
+ */
 export function googleEnabled(): boolean {
-  const env = serverEnv();
-  return Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET);
+  return Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
+}
+
+/** ¿Están activos los botones "Entrar como..." de la demo? */
+export function demoMode(): boolean {
+  return process.env.DEMO_MODE === "true";
 }
