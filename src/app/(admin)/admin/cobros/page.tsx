@@ -7,9 +7,11 @@ import { Suspense } from "react";
 import { requireMember } from "@/lib/current-member";
 import { formatCLP } from "@/lib/format";
 import { currentPeriod, listPeriodCharges } from "@/modules/billing/application/monthly-charges";
+import { billingStudents, sellableProducts } from "@/modules/billing/application/sales";
 import { parsePeriod } from "@/modules/billing/domain/monthly-charge";
 
 import { ChargeMonthForm } from "./charge-month-form";
+import { SellPackageForm } from "./sell-package-form";
 
 export const metadata: Metadata = { title: "Cobros · Tiza" };
 
@@ -42,7 +44,10 @@ async function Content() {
   await connection();
   const period = currentPeriod(new Date());
   const label = periodLabel(period);
-  const charges = await listPeriodCharges({ organizationId: organization.id, actor }, period);
+  const member = { organizationId: organization.id, actor };
+  const charges = await listPeriodCharges(member, period);
+  const students = await billingStudents(member);
+  const { packages } = await sellableProducts(member, []);
   const total = charges.reduce((sum, c) => sum + c.amount, 0);
 
   return (
@@ -57,6 +62,16 @@ async function Content() {
           </p>
         </div>
         <ChargeMonthForm period={period} label={label.split(" ")[0] ?? label} />
+      </div>
+
+      <div className="flex flex-col gap-4 rounded-lg border p-4">
+        <div>
+          <h2 className="font-medium">Cargar un paquete</h2>
+          <p className="text-sm text-muted-foreground">
+            Queda el cargo por pagar y los minutos disponibles para reservar desde hoy.
+          </p>
+        </div>
+        <SellPackageForm students={students} packages={packages} />
       </div>
 
       {charges.length > 0 && (

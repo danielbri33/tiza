@@ -3,6 +3,7 @@ import { type Tx, withOrg } from "@/lib/db";
 import { localDateKey } from "@/lib/format";
 import { emitEvent } from "@/lib/outbox";
 import { isExclusionViolation } from "@/lib/pg-error";
+import { recordSingleClassCharge } from "@/modules/billing/application/sales";
 import { can } from "@/modules/identity/domain/permissions";
 
 import {
@@ -229,18 +230,32 @@ export type ConfirmInput = {
   holdId: string;
   subjectId: string;
   modality: "in_person" | "online";
+  /** "package" descuenta minutos; "single" genera el cargo de clase suelta. */
+  payWith?: "package" | "single";
+};
+
+export type ConfirmResult = {
+  lessonId: string;
+  packageId: string | null;
+  /** Solo en clase suelta: el cargo que se generó. */
+  chargeId: string | null;
 };
 
 /**
- * Confirma una retención descontando de un paquete. Crea la clase, su
- * asistente, el historial y el evento del outbox en la misma transacción.
- * (El pago de clase suelta con Mercado Pago llega en la Fase 4.)
+ * Confirma una retención. Con paquete descuenta sus minutos; como clase suelta
+ * genera el cargo (solo la academia: la familia la paga en línea antes).
+ * Crea la clase, su asistente, el historial, el cargo y el evento del outbox
+ * en la misma transacción.
  */
 export async function confirmBooking(
   member: SchedulingMember,
   input: ConfirmInput,
   { client, now = new Date() }: Options = {},
-): Promise<{ lessonId: string; packageId: string }> {
+): Promise<ConfirmResult> {
+  const payWith = input.payWith ?? "package";
+  if (payWith === "single" && !can(member.actor, "billing.record")) {
+    throw new SchedulingError("forbidden");
+  }
   try {
     return await run(
       member,
@@ -257,15 +272,19 @@ export async function confirmBooking(
         const subject = await tx.subject.findUnique({ where: { id: input.subjectId } });
         if (!subject) throw new SchedulingError("not_found");
 
-        // Bloquea los paquetes del alumno: dos reservas a la vez no gastan el mismo crédito.
-        await tx.$queryRaw`SELECT id FROM packages WHERE student_id = ${hold.studentId}::uuid FOR UPDATE`;
         const minutes = Math.round((hold.endsAt.getTime() - hold.startsAt.getTime()) / 60_000);
-        const pkg = pickPackage(await loadPackages(tx, hold.studentId), {
-          teacherId: hold.teacherId,
-          localDate: localDateKey(hold.startsAt),
-          minutes,
-        });
-        if (!pkg) throw new SchedulingError("no_credits");
+        let packageId: string | null = null;
+        if (payWith === "package") {
+          // Bloquea los paquetes del alumno: dos reservas a la vez no gastan el mismo crédito.
+          await tx.$queryRaw`SELECT id FROM packages WHERE student_id = ${hold.studentId}::uuid FOR UPDATE`;
+          const pkg = pickPackage(await loadPackages(tx, hold.studentId), {
+            teacherId: hold.teacherId,
+            localDate: localDateKey(hold.startsAt),
+            minutes,
+          });
+          if (!pkg) throw new SchedulingError("no_credits");
+          packageId = pkg.id;
+        }
 
         // La retención se cierra antes de crear la clase: si no, la clase
         // chocaría con su propia retención en la restricción EXCLUDE.
@@ -275,7 +294,7 @@ export async function confirmBooking(
             organizationId: member.organizationId,
             teacherId: hold.teacherId,
             subjectId: subject.id,
-            packageId: pkg.id,
+            packageId,
             startsAt: hold.startsAt,
             endsAt: hold.endsAt,
             modality: input.modality,
@@ -295,16 +314,28 @@ export async function confirmBooking(
             lessonId: lesson.id,
             type: "created",
             actorId: member.actor.userId,
-            data: { source: "booking", holdId: hold.id, packageId: pkg.id },
+            data: { source: "booking", holdId: hold.id, packageId, payWith },
           },
         });
+        const charge =
+          payWith === "single"
+            ? await recordSingleClassCharge(tx, {
+                organizationId: member.organizationId,
+                studentId: hold.studentId,
+                lessonId: lesson.id,
+                startsAt: hold.startsAt,
+                durationMinutes: minutes,
+                now,
+              })
+            : null;
         await emitEvent(tx, member.organizationId, "lesson.booked", {
           lessonId: lesson.id,
           studentId: hold.studentId,
           teacherId: hold.teacherId,
-          packageId: pkg.id,
+          packageId,
+          chargeId: charge?.chargeId ?? null,
         });
-        return { lessonId: lesson.id, packageId: pkg.id };
+        return { lessonId: lesson.id, packageId, chargeId: charge?.chargeId ?? null };
       },
       client,
     );

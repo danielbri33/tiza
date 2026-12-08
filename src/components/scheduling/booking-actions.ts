@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { requireMember } from "@/lib/current-member";
+import { BillingError } from "@/modules/billing/application/common";
 import { formatDateCL, formatTimeCL, formatWeekdayCL, localDateKey } from "@/lib/format";
 import { listFreeSlots } from "@/modules/scheduling/application/availability";
 import {
@@ -28,7 +29,9 @@ async function member() {
 type Result<T> = { ok: true; data: T } | { ok: false; message: string };
 
 function fail(error: unknown): { ok: false; message: string } {
-  if (error instanceof SchedulingError) return { ok: false, message: error.message };
+  if (error instanceof SchedulingError || error instanceof BillingError) {
+    return { ok: false, message: error.message };
+  }
   if (error instanceof z.ZodError) return { ok: false, message: "Revisa los datos." };
   throw error;
 }
@@ -125,6 +128,7 @@ export async function confirmAction(input: {
   holdId: string;
   subjectId: string;
   modality: string;
+  payWith?: "package" | "single";
 }): Promise<Result<{ lessonId: string }>> {
   try {
     const parsed = z
@@ -132,10 +136,12 @@ export async function confirmAction(input: {
         holdId: z.uuid(),
         subjectId: z.uuid("Elige una asignatura."),
         modality: z.enum(["in_person", "online"]),
+        payWith: z.enum(["package", "single"]).default("package"),
       })
       .parse(input);
     const { lessonId } = await confirmBooking(await member(), parsed);
     revalidatePath("/admin/calendario");
+    revalidatePath("/admin/cobros");
     revalidatePath("/profe/calendario");
     return { ok: true, data: { lessonId } };
   } catch (error) {

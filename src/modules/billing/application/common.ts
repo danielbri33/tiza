@@ -11,6 +11,7 @@ const MESSAGES = {
   forbidden: "No tienes permiso para hacer esto.",
   not_found: "No encontramos lo que buscas en este espacio.",
   already_reversed: "Ese movimiento ya fue anulado.",
+  no_single_plan: "Este espacio no vende clases sueltas.",
 } as const;
 
 export type BillingErrorCode = keyof typeof MESSAGES;

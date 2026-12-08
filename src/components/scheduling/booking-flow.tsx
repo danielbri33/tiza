@@ -6,6 +6,7 @@ import { useEffect, useState, useTransition } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { formatCLP } from "@/lib/format";
 
 import {
   bookingSlotsAction,
@@ -33,11 +34,14 @@ export function BookingFlow({
   teachers,
   subjects,
   durations,
+  singlePrices = null,
 }: {
   students: Option[];
   teachers: Option[];
   subjects: Option[];
   durations: readonly number[];
+  /** Precio de clase suelta por duración (solo la academia puede cobrarla aquí). */
+  singlePrices?: Record<number, number> | null;
 }) {
   const [studentId, setStudentId] = useState(students.length === 1 ? students[0]!.id : "");
   const [subjectId, setSubjectId] = useState("");
@@ -116,12 +120,13 @@ export function BookingFlow({
       }
     });
 
-  const confirm = () =>
+  const confirm = (payWith: "package" | "single") =>
     startTransition(async () => {
       if (!hold) return;
-      const result = await confirmAction({ holdId: hold.id, subjectId, modality });
+      const result = await confirmAction({ holdId: hold.id, subjectId, modality, payWith });
       if (result.ok) {
-        setMessage({ kind: "ok", text: `Clase reservada: ${hold.label}.` });
+        const how = payWith === "single" ? " Quedó el cargo de clase suelta." : "";
+        setMessage({ kind: "ok", text: `Clase reservada: ${hold.label}.${how}` });
         setHold(null);
         await refreshSlots();
         const p = await packagesAction(studentId);
@@ -150,6 +155,7 @@ export function BookingFlow({
 
   const ready = studentId && subjectId && teacherId;
   const covered = packages?.some((p) => p.remainingMinutes >= duration) ?? false;
+  const singlePrice = singlePrices?.[duration] ?? null;
   const mm = String(Math.floor(secondsLeft / 60));
   const ss = String(secondsLeft % 60).padStart(2, "0");
 
@@ -299,9 +305,20 @@ export function BookingFlow({
             </p>
           )}
           <div className="flex flex-wrap gap-2">
-            <Button onClick={confirm} disabled={pending || !covered || !subjectId}>
-              {pending ? "Confirmando…" : `Confirmar (descuenta ${duration} min)`}
-            </Button>
+            {covered && (
+              <Button onClick={() => confirm("package")} disabled={pending || !subjectId}>
+                {pending ? "Confirmando…" : `Confirmar (descuenta ${duration} min)`}
+              </Button>
+            )}
+            {singlePrice !== null && (
+              <Button
+                variant={covered ? "outline" : "default"}
+                onClick={() => confirm("single")}
+                disabled={pending || !subjectId}
+              >
+                {pending ? "Confirmando…" : `Cobrar como clase suelta (${formatCLP(singlePrice)})`}
+              </Button>
+            )}
             <Button variant="outline" onClick={release} disabled={pending}>
               Elegir otro horario
             </Button>
