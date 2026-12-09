@@ -14,6 +14,7 @@ const MESSAGES = {
   no_single_plan: "Este espacio no vende clases sueltas.",
   nothing_owed: "No hay nada pendiente por pagar.",
   payments_not_configured: "La academia todavía no activa los pagos en línea.",
+  hold_expired: "La retención del horario venció. Vuelve a elegirlo.",
 } as const;
 
 export type BillingErrorCode = keyof typeof MESSAGES;

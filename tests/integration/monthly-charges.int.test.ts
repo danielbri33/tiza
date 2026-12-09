@@ -35,6 +35,7 @@ describe("Cargo mensual", () => {
   let admin: PrismaClient;
   let newEnrollmentId: string;
   let leavingEnrollmentId: string;
+  const ownEnrollmentIds: string[] = [];
   const inCumbre = <T>(fn: (tx: Tx) => Promise<T>) => withOrg(CUMBRE, fn, { client: app });
   const now = new Date("2027-06-01T10:00:00Z");
 
@@ -70,14 +71,16 @@ describe("Cargo mensual", () => {
           endsOn: endsOn ? new Date(`${endsOn}T00:00:00Z`) : null,
         },
       });
-    await enroll(fullMonth.id, "2027-03-01");
+    ownEnrollmentIds.push((await enroll(fullMonth.id, "2027-03-01")).id);
     // Entra el miércoles 16 de junio, con 10 % de descuento.
     newEnrollmentId = (await enroll(newcomer.id, "2027-06-16")).id;
+    ownEnrollmentIds.push(newEnrollmentId);
     await admin.studentDiscount.create({
       data: { organizationId: CUMBRE, studentId: newcomer.id, discountId: siblings.id },
     });
     // Se va el lunes 14 de junio.
     leavingEnrollmentId = (await enroll(leaving.id, "2027-03-01", "2027-06-14")).id;
+    ownEnrollmentIds.push(leavingEnrollmentId);
   });
 
   afterAll(async () => {
@@ -87,14 +90,19 @@ describe("Cargo mensual", () => {
 
   it("crea un cargo por inscripción, con su asiento y su evento", async () => {
     const result = await chargeMonthForOrg(CUMBRE, "2027-06", { client: app, now });
-    // Las 3 inscripciones del grupo 2027; las del seed no tienen clases en junio.
-    expect(result.created).toBe(3);
+    // Las del seed no tienen clases en junio. Otros tests (grupos) pueden tener
+    // inscripciones en 2027: se miran solo las 3 de este grupo.
     expect(result.noLessons).toBe(inCumbreSeed(seed.enrollments).length);
 
+    const all = await inCumbre((tx) => tx.charge.count({ where: { period: "2027-06" } }));
+    expect(all).toBe(result.created);
     const charges = await inCumbre((tx) =>
-      tx.charge.findMany({ where: { period: "2027-06" }, include: { journalEntry: true } }),
+      tx.charge.findMany({
+        where: { period: "2027-06", enrollmentId: { in: ownEnrollmentIds } },
+        include: { journalEntry: true },
+      }),
     );
-    expect(charges).toHaveLength(result.created);
+    expect(charges).toHaveLength(3);
     expect(charges.every((c) => c.dueOn.toISOString().startsWith("2027-06-05"))).toBe(true);
     expect(charges.every((c) => c.kind === "monthly")).toBe(true);
 
@@ -103,7 +111,7 @@ describe("Cargo mensual", () => {
         where: { type: "charge.created", payload: { path: ["period"], equals: "2027-06" } },
       }),
     );
-    expect(events).toHaveLength(result.created);
+    expect(events).toHaveLength(all);
   });
 
   it("quien entra a mitad de mes paga proporcional y con su descuento", async () => {
@@ -152,7 +160,10 @@ describe("Cargo mensual", () => {
     ]);
     const stored = await inCumbre((tx) => tx.charge.count({ where: { period: "2027-07" } }));
     expect(a.created + b.created).toBe(stored);
-    expect(stored).toBe(2); // la que se fue en junio ya no tiene cargo en julio
+    const own = await inCumbre((tx) =>
+      tx.charge.count({ where: { period: "2027-07", enrollmentId: { in: ownEnrollmentIds } } }),
+    );
+    expect(own).toBe(2); // la que se fue en junio ya no tiene cargo en julio
   });
 
   it("una familia no puede generar cargos", async () => {

@@ -286,61 +286,146 @@ export async function confirmBooking(
           packageId = pkg.id;
         }
 
-        // La retención se cierra antes de crear la clase: si no, la clase
-        // chocaría con su propia retención en la restricción EXCLUDE.
-        await tx.slotHold.update({ where: { id: hold.id }, data: { status: "confirmed" } });
-        const lesson = await tx.lesson.create({
-          data: {
-            organizationId: member.organizationId,
-            teacherId: hold.teacherId,
-            subjectId: subject.id,
-            packageId,
-            startsAt: hold.startsAt,
-            endsAt: hold.endsAt,
-            modality: input.modality,
-            source: "booking",
-          },
-        });
-        await tx.lessonAttendee.create({
-          data: {
-            organizationId: member.organizationId,
-            lessonId: lesson.id,
-            studentId: hold.studentId,
-          },
-        });
-        await tx.lessonEvent.create({
-          data: {
-            organizationId: member.organizationId,
-            lessonId: lesson.id,
-            type: "created",
-            actorId: member.actor.userId,
-            data: { source: "booking", holdId: hold.id, packageId, payWith },
-          },
-        });
-        const charge =
-          payWith === "single"
-            ? await recordSingleClassCharge(tx, {
-                organizationId: member.organizationId,
-                studentId: hold.studentId,
-                lessonId: lesson.id,
-                startsAt: hold.startsAt,
-                durationMinutes: minutes,
-                now,
-              })
-            : null;
-        await emitEvent(tx, member.organizationId, "lesson.booked", {
-          lessonId: lesson.id,
-          studentId: hold.studentId,
-          teacherId: hold.teacherId,
+        return createBookedLesson(tx, {
+          organizationId: member.organizationId,
+          actorId: member.actor.userId,
+          hold,
+          subjectId: subject.id,
+          modality: input.modality,
+          payWith,
           packageId,
-          chargeId: charge?.chargeId ?? null,
+          now,
         });
-        return { lessonId: lesson.id, packageId, chargeId: charge?.chargeId ?? null };
       },
       client,
     );
   } catch (error) {
     if (isExclusionViolation(error)) throw new SchedulingError("slot_taken");
     throw error;
+  }
+}
+
+type HeldSlot = { id: string; teacherId: string; studentId: string; startsAt: Date; endsAt: Date };
+
+type BookedLessonInput = {
+  organizationId: string;
+  /** null cuando la confirma el pago en línea (no hay persona en la sesión). */
+  actorId: string | null;
+  hold: HeldSlot;
+  subjectId: string;
+  modality: "in_person" | "online";
+  payWith: "package" | "single";
+  packageId: string | null;
+  now: Date;
+};
+
+/**
+ * Cierra la retención y crea la clase, su asistente, el historial, el cargo
+ * (clase suelta) y el evento del outbox. Corre dentro de la transacción de quien llama.
+ */
+async function createBookedLesson(tx: Tx, input: BookedLessonInput): Promise<ConfirmResult> {
+  const { organizationId, hold, packageId, payWith, now } = input;
+  const minutes = Math.round((hold.endsAt.getTime() - hold.startsAt.getTime()) / 60_000);
+  // La retención se cierra antes de crear la clase: si no, la clase
+  // chocaría con su propia retención en la restricción EXCLUDE.
+  await tx.slotHold.update({ where: { id: hold.id }, data: { status: "confirmed" } });
+  const lesson = await tx.lesson.create({
+    data: {
+      organizationId,
+      teacherId: hold.teacherId,
+      subjectId: input.subjectId,
+      packageId,
+      startsAt: hold.startsAt,
+      endsAt: hold.endsAt,
+      modality: input.modality,
+      source: "booking",
+    },
+  });
+  await tx.lessonAttendee.create({
+    data: { organizationId, lessonId: lesson.id, studentId: hold.studentId },
+  });
+  await tx.lessonEvent.create({
+    data: {
+      organizationId,
+      lessonId: lesson.id,
+      type: "created",
+      actorId: input.actorId,
+      data: { source: "booking", holdId: hold.id, packageId, payWith },
+    },
+  });
+  const charge =
+    payWith === "single"
+      ? await recordSingleClassCharge(tx, {
+          organizationId,
+          studentId: hold.studentId,
+          lessonId: lesson.id,
+          startsAt: hold.startsAt,
+          durationMinutes: minutes,
+          now,
+        })
+      : null;
+  await emitEvent(tx, organizationId, "lesson.booked", {
+    lessonId: lesson.id,
+    studentId: hold.studentId,
+    teacherId: hold.teacherId,
+    packageId,
+    chargeId: charge?.chargeId ?? null,
+  });
+  return { lessonId: lesson.id, packageId, chargeId: charge?.chargeId ?? null };
+}
+
+export type PaidHoldResult =
+  | { outcome: "booked"; lessonId: string; chargeId: string }
+  | { outcome: "not_found" | "already_used" | "missing_details" | "slot_taken" };
+
+/**
+ * Confirma como clase suelta una retención ya pagada en línea. La llama el
+ * registro del pago, dentro de su transacción. Si la retención venció pero
+ * el horario sigue libre, la clase se reserva igual (decidido el 2026-12-08);
+ * si otra persona lo tomó, no se reserva y el pago queda como saldo a favor.
+ */
+export async function confirmPaidHold(
+  tx: Tx,
+  { holdId, now }: { holdId: string; now: Date },
+): Promise<PaidHoldResult> {
+  await tx.$queryRaw`SELECT id FROM slot_holds WHERE id = ${holdId}::uuid FOR UPDATE`;
+  const hold = await tx.slotHold.findUnique({ where: { id: holdId } });
+  if (!hold) return { outcome: "not_found" };
+  if (hold.status === "confirmed") return { outcome: "already_used" };
+  if (!hold.subjectId || !hold.modality) return { outcome: "missing_details" };
+
+  // Otra retención vigente sobre el mismo horario: ya no está libre.
+  const competing = await tx.slotHold.count({
+    where: {
+      id: { not: hold.id },
+      teacherId: hold.teacherId,
+      status: "active",
+      expiresAt: { gt: now },
+      startsAt: { lt: hold.endsAt },
+      endsAt: { gt: hold.startsAt },
+    },
+  });
+  if (competing > 0) return { outcome: "slot_taken" };
+
+  // Punto de guardado: si la clase choca con otra (EXCLUDE), se deshace solo
+  // la reserva y el pago queda registrado.
+  await tx.$executeRaw`SAVEPOINT paid_hold`;
+  try {
+    const result = await createBookedLesson(tx, {
+      organizationId: hold.organizationId,
+      actorId: null,
+      hold,
+      subjectId: hold.subjectId,
+      modality: hold.modality,
+      payWith: "single",
+      packageId: null,
+      now,
+    });
+    await tx.$executeRaw`RELEASE SAVEPOINT paid_hold`;
+    return { outcome: "booked", lessonId: result.lessonId, chargeId: result.chargeId! };
+  } catch (error) {
+    if (!isExclusionViolation(error)) throw error;
+    await tx.$executeRaw`ROLLBACK TO SAVEPOINT paid_hold`;
+    return { outcome: "slot_taken" };
   }
 }

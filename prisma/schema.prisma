@@ -612,6 +612,7 @@ model Subject {
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   groups       Group[]
   lessons      Lesson[]
+  slotHolds    SlotHold[]
 
   @@unique([organizationId, name])
   @@map("subjects")
@@ -889,10 +890,14 @@ model SlotHold {
   endsAt         DateTime       @map("ends_at") @db.Timestamptz(3)
   expiresAt      DateTime       @map("expires_at") @db.Timestamptz(3)
   status         SlotHoldStatus @default(active)
+  /// Clase suelta pagada en línea: lo que se reserva al aprobarse el pago.
+  subjectId      String?        @map("subject_id") @db.Uuid
+  modality       Modality?
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   teacher      Teacher      @relation(fields: [teacherId], references: [id])
   student      Student      @relation(fields: [studentId], references: [id])
+  subject      Subject?     @relation(fields: [subjectId], references: [id])
 
   @@index([expiresAt])
   @@map("slot_holds")

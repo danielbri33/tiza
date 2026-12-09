@@ -308,6 +308,7 @@ describe("Pagos con Mercado Pago", () => {
       expect(await confirmReturnedPayment(guardian, paymentId, options())).toEqual({
         state: "approved",
         amount: 8000,
+        booking: null,
       });
       await notify(paymentId);
       expect(await inCumbre((tx) => tx.payment.count({ where: { externalId: paymentId } }))).toBe(

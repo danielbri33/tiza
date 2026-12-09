@@ -15,6 +15,7 @@ import {
   holdAction,
   type PackageOption,
   packagesAction,
+  payOnlineAction,
   releaseAction,
   type SlotDay,
 } from "./booking-actions";
@@ -35,13 +36,16 @@ export function BookingFlow({
   subjects,
   durations,
   singlePrices = null,
+  singlePayment = "charge",
 }: {
   students: Option[];
   teachers: Option[];
   subjects: Option[];
   durations: readonly number[];
-  /** Precio de clase suelta por duración (solo la academia puede cobrarla aquí). */
+  /** Precio de clase suelta por duración, o null si no se ofrece aquí. */
   singlePrices?: Record<number, number> | null;
+  /** "charge": la academia deja el cargo. "online": la familia paga en Mercado Pago. */
+  singlePayment?: "charge" | "online";
 }) {
   const [studentId, setStudentId] = useState(students.length === 1 ? students[0]!.id : "");
   const [subjectId, setSubjectId] = useState("");
@@ -134,6 +138,15 @@ export function BookingFlow({
       } else {
         setMessage({ kind: "error", text: result.message });
       }
+    });
+
+  const payOnline = () =>
+    startTransition(async () => {
+      if (!hold) return;
+      setMessage(null);
+      const result = await payOnlineAction({ holdId: hold.id, subjectId, modality });
+      if (result.ok) window.location.assign(result.data.checkoutUrl);
+      else setMessage({ kind: "error", text: result.message });
     });
 
   const release = () =>
@@ -249,8 +262,11 @@ export function BookingFlow({
         <div className="rounded-lg border p-4 text-sm">
           {packages.length === 0 ? (
             <p>
-              No hay paquetes vigentes. El pago de clase suelta en línea llega pronto; por ahora
-              pide a la academia que cargue un paquete.
+              {singlePrices === null
+                ? "No hay paquetes vigentes. Pide a la academia que cargue un paquete."
+                : singlePayment === "online"
+                  ? "No hay paquetes vigentes. Puedes pagar la clase suelta en línea."
+                  : "No hay paquetes vigentes. Puedes cobrarla como clase suelta."}
             </p>
           ) : (
             <ul className="flex flex-col gap-1">
@@ -299,7 +315,7 @@ export function BookingFlow({
               <option value="online">Online</option>
             </select>
           </div>
-          {!covered && (
+          {!covered && singlePrices === null && (
             <p className="text-sm text-destructive">
               No hay minutos suficientes en un paquete para esta clase.
             </p>
@@ -310,7 +326,18 @@ export function BookingFlow({
                 {pending ? "Confirmando…" : `Confirmar (descuenta ${duration} min)`}
               </Button>
             )}
-            {singlePrice !== null && (
+            {singlePrice !== null && singlePayment === "online" && (
+              <Button
+                variant={covered ? "outline" : "default"}
+                onClick={payOnline}
+                disabled={pending || !subjectId}
+              >
+                {pending
+                  ? "Abriendo Mercado Pago…"
+                  : `Pagar clase suelta (${formatCLP(singlePrice)})`}
+              </Button>
+            )}
+            {singlePrice !== null && singlePayment === "charge" && (
               <Button
                 variant={covered ? "outline" : "default"}
                 onClick={() => confirm("single")}

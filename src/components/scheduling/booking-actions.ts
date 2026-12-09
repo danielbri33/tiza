@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { requireMember } from "@/lib/current-member";
 import { BillingError } from "@/modules/billing/application/common";
+import { createCheckout } from "@/modules/billing/application/payments";
 import { formatDateCL, formatTimeCL, formatWeekdayCL, localDateKey } from "@/lib/format";
 import { listFreeSlots } from "@/modules/scheduling/application/availability";
 import {
@@ -144,6 +145,31 @@ export async function confirmAction(input: {
     revalidatePath("/admin/cobros");
     revalidatePath("/profe/calendario");
     return { ok: true, data: { lessonId } };
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+/**
+ * La familia paga en línea la clase suelta: guarda asignatura y modalidad en
+ * la retención y devuelve el enlace de Mercado Pago. La clase se crea cuando
+ * el pago se aprueba (webhook o página de retorno).
+ */
+export async function payOnlineAction(input: {
+  holdId: string;
+  subjectId: string;
+  modality: string;
+}): Promise<Result<{ checkoutUrl: string }>> {
+  try {
+    const parsed = z
+      .object({
+        holdId: z.uuid(),
+        subjectId: z.uuid("Elige una asignatura."),
+        modality: z.enum(["in_person", "online"]),
+      })
+      .parse(input);
+    const { checkoutUrl } = await createCheckout(await member(), { kind: "hold", ...parsed });
+    return { ok: true, data: { checkoutUrl } };
   } catch (error) {
     return fail(error);
   }

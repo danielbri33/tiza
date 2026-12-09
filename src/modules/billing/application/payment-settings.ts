@@ -54,6 +54,25 @@ export async function mercadoPagoSettings(
   };
 }
 
+/** ¿El espacio ya configuró Mercado Pago? (sin descifrar nada; lo puede ver la familia). */
+export async function onlinePaymentsEnabled(
+  member: BillingMember,
+  { client }: BillingOptions = {},
+): Promise<boolean> {
+  const row = await runAs(
+    member,
+    (tx) =>
+      tx.paymentCredential.findUnique({
+        where: {
+          organizationId_provider: { organizationId: member.organizationId, provider: MERCADOPAGO },
+        },
+        select: { organizationId: true },
+      }),
+    client,
+  );
+  return !!row;
+}
+
 export type CredentialsInput = { accessToken: string; webhookSecret: string; liveMode: boolean };
 
 /**

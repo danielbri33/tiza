@@ -67,6 +67,12 @@ async function Content({
 function message(status: ReturnStatus): string {
   switch (status.state) {
     case "approved":
+      if (status.booking === "booked") {
+        return `¡Listo! Recibimos tu pago de ${formatCLP(status.amount)} y la clase quedó reservada.`;
+      }
+      if (status.booking === "unapplied") {
+        return `Recibimos tu pago de ${formatCLP(status.amount)}, pero el horario ya no estaba disponible. El monto quedó como saldo a favor y la academia te contactará.`;
+      }
       return `¡Listo! Recibimos tu pago de ${formatCLP(status.amount)}.`;
     case "pending":
       return "Tu pago está en proceso. Lo verás reflejado apenas Mercado Pago lo confirme.";

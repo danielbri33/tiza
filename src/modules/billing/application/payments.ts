@@ -4,9 +4,12 @@ import { type Tx, withOrg } from "@/lib/db";
 import { appUrl } from "@/lib/env";
 import { emitEvent } from "@/lib/outbox";
 import { isUniqueViolation } from "@/lib/pg-error";
+import { formatDateTimeCL } from "@/lib/format";
 import { can } from "@/modules/identity/domain/permissions";
+import { confirmPaidHold } from "@/modules/scheduling/application/booking";
 
 import { ACCOUNTS, receivable } from "../domain/accounts";
+import { singleClassPrice } from "../domain/products";
 import type { GatewayPayment } from "../infrastructure/mercadopago-client";
 import { verifyMercadoPagoSignature } from "../infrastructure/mercadopago-signature";
 import { BillingError, type BillingMember, runAs } from "./common";
@@ -19,23 +22,51 @@ const CHECKOUT_HOURS = 48;
 const uuid = z.uuid();
 
 // ── Qué se paga ─────────────────────────────────────────────────────
-// external_reference: el id del cargo (SPEC), o "balance:<alumno>" para el saldo.
+// external_reference: el id del cargo (SPEC), "balance:<alumno>" para el saldo,
+// o "hold:<retención>" para una clase suelta que se reserva al aprobarse el pago.
 
+export type PaymentReference =
+  | { kind: "charge"; chargeId: string }
+  | { kind: "balance"; studentId: string }
+  | { kind: "hold"; holdId: string };
+
+/** Qué se quiere pagar. La clase suelta lleva además qué se reserva. */
 export type CheckoutTarget =
-  { kind: "charge"; chargeId: string } | { kind: "balance"; studentId: string };
+  | { kind: "charge"; chargeId: string }
+  | { kind: "balance"; studentId: string }
+  | { kind: "hold"; holdId: string; subjectId: string; modality: "in_person" | "online" };
 
-export function externalReferenceOf(target: CheckoutTarget): string {
-  return target.kind === "charge" ? target.chargeId : `balance:${target.studentId}`;
+export function externalReferenceOf(target: PaymentReference): string {
+  switch (target.kind) {
+    case "charge":
+      return target.chargeId;
+    case "balance":
+      return `balance:${target.studentId}`;
+    case "hold":
+      return `hold:${target.holdId}`;
+  }
 }
 
-export function parseExternalReference(ref: string | null): CheckoutTarget | null {
+export function parseExternalReference(ref: string | null): PaymentReference | null {
   if (!ref) return null;
   if (uuid.safeParse(ref).success) return { kind: "charge", chargeId: ref };
-  const [prefix, id] = ref.split(":");
-  if (prefix === "balance" && uuid.safeParse(id).success) {
-    return { kind: "balance", studentId: id! };
-  }
+  const [prefix, id, ...rest] = ref.split(":");
+  if (rest.length > 0 || !uuid.safeParse(id).success) return null;
+  if (prefix === "balance") return { kind: "balance", studentId: id! };
+  if (prefix === "hold") return { kind: "hold", holdId: id! };
   return null;
+}
+
+/** Alumno al que corresponde un pago (null si no existe o es de otro espacio: RLS). */
+async function studentOfReference(tx: Tx, target: PaymentReference): Promise<string | null> {
+  switch (target.kind) {
+    case "balance":
+      return (await tx.student.findUnique({ where: { id: target.studentId } }))?.id ?? null;
+    case "charge":
+      return (await tx.charge.findUnique({ where: { id: target.chargeId } }))?.studentId ?? null;
+    case "hold":
+      return (await tx.slotHold.findUnique({ where: { id: target.holdId } }))?.studentId ?? null;
+  }
 }
 
 function assertCanPay(member: BillingMember, studentId: string) {
@@ -60,7 +91,32 @@ export async function createCheckout(
       let studentId: string;
       let amount: number;
       let title: string;
-      if (target.kind === "charge") {
+      let expiresAt = new Date(now.getTime() + CHECKOUT_HOURS * 3600_000);
+      if (target.kind === "hold") {
+        const hold = await tx.slotHold.findUnique({ where: { id: target.holdId } });
+        if (!hold) throw new BillingError("not_found");
+        studentId = hold.studentId;
+        assertCanPay(member, studentId);
+        if (hold.status !== "active" || hold.expiresAt <= now) {
+          throw new BillingError("hold_expired");
+        }
+        const subject = await tx.subject.findUnique({ where: { id: target.subjectId } });
+        if (!subject) throw new BillingError("not_found");
+        const plan = await tx.plan.findFirst({
+          where: { kind: "single" },
+          orderBy: [{ price: "asc" }, { name: "asc" }],
+        });
+        if (!plan) throw new BillingError("no_single_plan");
+        const minutes = Math.round((hold.endsAt.getTime() - hold.startsAt.getTime()) / 60_000);
+        amount = singleClassPrice(plan.price, minutes);
+        title = `Clase suelta ${minutes} min · ${subject.name} · ${formatDateTimeCL(hold.startsAt)}`;
+        // El enlace vence junto con la retención (10 min): casi no hay pagos tardíos.
+        expiresAt = hold.expiresAt;
+        await tx.slotHold.update({
+          where: { id: hold.id },
+          data: { subjectId: subject.id, modality: target.modality },
+        });
+      } else if (target.kind === "charge") {
         const charge = await tx.charge.findUnique({ where: { id: target.chargeId } });
         if (!charge) throw new BillingError("not_found");
         studentId = charge.studentId;
@@ -82,7 +138,7 @@ export async function createCheckout(
         where: { id: member.organizationId },
         select: { name: true },
       });
-      return { loaded, amount, title: `${org.name} · ${title}` };
+      return { loaded, amount, expiresAt, title: `${org.name} · ${title}` };
     },
     client,
   );
@@ -94,7 +150,7 @@ export async function createCheckout(
     externalReference: externalReferenceOf(target),
     backUrls: { success: back, failure: back, pending: back },
     notificationUrl: webhookUrl(member.organizationId),
-    expiresAt: new Date(now.getTime() + CHECKOUT_HOURS * 3600_000),
+    expiresAt: prepared.expiresAt,
   });
   return { checkoutUrl: preference.checkoutUrl, amount: prepared.amount };
 }
@@ -102,7 +158,7 @@ export async function createCheckout(
 // ── Registrar un pago aprobado ──────────────────────────────────────
 
 export type RecordResult =
-  | { outcome: "recorded"; paymentId: string }
+  | { outcome: "recorded"; paymentId: string; lessonId: string | null }
   | { outcome: "already_recorded"; paymentId: string }
   | { outcome: "not_approved"; status: string }
   | { outcome: "unknown_reference" };
@@ -124,14 +180,9 @@ async function recordGatewayPayment(
 
   const target = parseExternalReference(payment.externalReference);
   if (!target) return { outcome: "unknown_reference" };
-  const studentId =
-    target.kind === "balance"
-      ? target.studentId
-      : (await tx.charge.findUnique({ where: { id: target.chargeId } }))?.studentId;
-  // Un cargo o alumno de otro espacio no aparece aquí (RLS).
-  if (!studentId || !(await tx.student.findUnique({ where: { id: studentId } }))) {
-    return { outcome: "unknown_reference" };
-  }
+  // Un cargo, retención o alumno de otro espacio no aparece aquí (RLS).
+  const studentId = await studentOfReference(tx, target);
+  if (!studentId) return { outcome: "unknown_reference" };
   if (payment.currency !== "CLP" || !Number.isSafeInteger(payment.amount) || payment.amount <= 0) {
     throw new Error(`Pago ${payment.id} con monto o moneda inválidos.`);
   }
@@ -171,7 +222,25 @@ async function recordGatewayPayment(
     method: "mercadopago",
     external_reference: payment.externalReference,
   });
-  return { outcome: "recorded", paymentId: created.id };
+
+  // Clase suelta: con el pago aprobado se reserva la clase (y su cargo).
+  let lessonId: string | null = null;
+  if (target.kind === "hold") {
+    const booking = await confirmPaidHold(tx, { holdId: target.holdId, now });
+    if (booking.outcome === "booked") {
+      lessonId = booking.lessonId;
+    } else {
+      // El pago queda como saldo a favor; la academia decide (reagendar o devolver).
+      await emitEvent(tx, organizationId, "booking.payment_unapplied", {
+        payment_id: created.id,
+        student_id: studentId,
+        hold_id: target.holdId,
+        reason: booking.outcome,
+        amount: payment.amount,
+      });
+    }
+  }
+  return { outcome: "recorded", paymentId: created.id, lessonId };
 }
 
 /** Registra el pago y, si otro aviso lo registró recién, lo informa como ya registrado. */
@@ -327,7 +396,12 @@ export async function handleMercadoPagoWebhook(
 // ── Página de retorno ───────────────────────────────────────────────
 
 export type ReturnStatus =
-  | { state: "approved"; amount: number }
+  | {
+      state: "approved";
+      amount: number;
+      /** Solo clase suelta: si la clase quedó reservada o el pago quedó como saldo a favor. */
+      booking: "booked" | "unapplied" | null;
+    }
   | { state: "pending" }
   | { state: "rejected" }
   | { state: "unknown" };
@@ -354,21 +428,23 @@ export async function confirmReturnedPayment(
   const payment = await loaded.gateway.getPayment(paymentId);
   const target = parseExternalReference(payment.externalReference);
   if (!target) return { state: "unknown" };
-  const studentId =
-    target.kind === "balance"
-      ? target.studentId
-      : await runAs(
-          member,
-          async (tx) =>
-            (await tx.charge.findUnique({ where: { id: target.chargeId } }))?.studentId ?? null,
-          client,
-        );
+  const studentId = await runAs(member, (tx) => studentOfReference(tx, target), client);
   if (!studentId) return { state: "unknown" };
   assertCanPay(member, studentId);
 
   if (payment.status === "approved") {
     await recordOnce(member.organizationId, payment, options);
-    return { state: "approved", amount: payment.amount };
+    let booking: "booked" | "unapplied" | null = null;
+    if (target.kind === "hold") {
+      // Lo pudo registrar el webhook antes: se mira cómo quedó la retención.
+      const hold = await runAs(
+        member,
+        (tx) => tx.slotHold.findUnique({ where: { id: target.holdId } }),
+        client,
+      );
+      booking = hold?.status === "confirmed" ? "booked" : "unapplied";
+    }
+    return { state: "approved", amount: payment.amount, booking };
   }
   if (payment.status === "pending" || payment.status === "in_process") return { state: "pending" };
   return { state: "rejected" };
