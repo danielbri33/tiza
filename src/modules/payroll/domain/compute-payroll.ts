@@ -1,3 +1,5 @@
+import { withholdingAt } from "./withholding";
+
 export type LessonKind = "group" | "individual";
 
 export type LessonStatus =
@@ -79,20 +81,73 @@ export function computePayroll(
   adjustments: readonly PayrollAdjustmentInput[],
   withholdingBp: number,
 ): PayrollResult {
-  // TODO(tú):
-  // 1. Valida withholdingBp y los ajustes.
-  // 2. Agrupa la asistencia por lessonId (un Map sirve).
-  // 3. Para cada clase decide la regla (o que no se paga) con las reglas de arriba.
-  //    Tip: una función chica `ruleFor(lesson, marks, settings): PayrollRule | null`.
-  // 4. Si se paga: tarifa (ojo con `??` vs `||` para la excepción de 0), valida
-  //    minutos y tarifa, y calcula el monto redondeado hacia abajo.
-  // 5. Suma líneas y ajustes; si el bruto queda < 0, RangeError.
-  // 6. Retención y líquido.
-  void lessons;
-  void attendance;
-  void rates;
-  void settings;
-  void adjustments;
-  void withholdingBp;
-  throw new Error("TODO(tú): computePayroll");
+  if (!Number.isInteger(withholdingBp) || withholdingBp < 0 || withholdingBp > 10000) {
+    throw new RangeError("La retención debe ser un entero entre 0 y 10000 puntos base.");
+  }
+  if (adjustments.some((a) => !Number.isInteger(a.amount))) {
+    throw new RangeError("Los ajustes deben ser CLP enteros.");
+  }
+
+  const marksByLesson = new Map<string, AttendanceStatus[]>();
+  for (const mark of attendance) {
+    const marks = marksByLesson.get(mark.lessonId) ?? [];
+    marks.push(mark.attendance);
+    marksByLesson.set(mark.lessonId, marks);
+  }
+
+  const lines: PayrollLineResult[] = [];
+  for (const lesson of lessons) {
+    const rule = ruleFor(lesson, marksByLesson.get(lesson.id) ?? [], settings);
+    if (rule === null) continue;
+
+    // `??` y no `||`: una excepción de 0 es una tarifa válida.
+    const hourlyRate = rates.byKind[lesson.kind] ?? rates.defaultHourlyRate;
+    if (!isCount(lesson.minutes)) throw new RangeError("Los minutos deben ser un entero ≥ 0.");
+    if (!isCount(hourlyRate)) throw new RangeError("La tarifa debe ser un entero ≥ 0.");
+
+    lines.push({
+      lessonId: lesson.id,
+      minutes: lesson.minutes,
+      hourlyRate,
+      amount: Math.floor((lesson.minutes * hourlyRate) / 60),
+      rule,
+    });
+  }
+
+  const linesTotal = lines.reduce((sum, l) => sum + l.amount, 0);
+  const adjustmentsTotal = adjustments.reduce((sum, a) => sum + a.amount, 0);
+  const gross = linesTotal + adjustmentsTotal;
+  if (gross < 0) throw new RangeError("Los ajustes no pueden dejar el bruto bajo 0.");
+
+  const withholding = withholdingAt(gross, withholdingBp);
+  return { lines, linesTotal, adjustmentsTotal, gross, withholding, net: gross - withholding };
+}
+
+function isCount(n: number): boolean {
+  return Number.isInteger(n) && n >= 0;
+}
+
+/** La regla con que se paga la clase, o null si no se paga. */
+function ruleFor(
+  lesson: PayrollLesson,
+  marks: readonly AttendanceStatus[],
+  settings: PayrollSettings,
+): PayrollRule | null {
+  switch (lesson.status) {
+    case "completed":
+      if (lesson.kind === "group") return "lesson_completed"; // el profe la dictó
+      if (marks.length === 0 || marks.some((m) => m === "present" || m === "pending")) {
+        return "lesson_completed";
+      }
+      if (marks.includes("absent_no_notice")) {
+        return settings.payTeacherOnNoShow ? "student_no_show" : null;
+      }
+      return null; // avisó: no se paga
+    case "cancelled_late":
+      return settings.payTeacherOnLateCancel ? "late_cancellation" : null;
+    case "scheduled":
+    case "cancelled_in_time":
+    case "cancelled_by_teacher":
+      return null;
+  }
 }

@@ -19,13 +19,22 @@ export function withholdingFor(
   year: number,
   rates: readonly WithholdingRate[],
 ): number {
-  // TODO(tú):
-  // 1. Valida que gross sea un entero ≥ 0.
-  // 2. Busca en `rates` la tasa de `year`; si no está, lanza RangeError.
-  // 3. Valida que la tasa sea un entero entre 0 y 10000.
-  // 4. Multiplica antes de dividir y redondea hacia abajo (como en applyDiscount).
-  void gross;
-  void year;
-  void rates;
-  throw new Error("TODO(tú): withholdingFor");
+  const rate = rates.find((r) => r.year === year);
+  if (!rate) throw new RangeError(`No hay tasa de retención para ${year}.`);
+  return withholdingAt(gross, rate.rateBp);
+}
+
+/**
+ * gross × rateBp ÷ 10000, redondeado hacia abajo.
+ * @throws RangeError si gross no es un entero ≥ 0 o rateBp no es un entero entre 0 y 10000.
+ */
+export function withholdingAt(gross: number, rateBp: number): number {
+  if (!Number.isInteger(gross) || gross < 0) {
+    throw new RangeError("El bruto debe ser un entero ≥ 0.");
+  }
+  if (!Number.isInteger(rateBp) || rateBp < 0 || rateBp > 10000) {
+    throw new RangeError("La tasa debe ser un entero entre 0 y 10000 puntos base.");
+  }
+  // Multiplicar primero: 502500 × 1525 es un entero exacto; dividir al final.
+  return Math.floor((gross * rateBp) / 10000);
 }
