@@ -99,7 +99,12 @@ async function Content({ params }: Pick<PageProps<"/admin/grupos/[groupId]">, "p
               {group.enrollments.map((e) => (
                 <li key={e.id} className="flex items-center justify-between gap-3 p-3 text-sm">
                   <div className="flex flex-col">
-                    <span className="font-medium">{e.studentName}</span>
+                    <Link
+                      href={`/admin/progreso/${e.studentId}`}
+                      className="font-medium underline-offset-4 hover:underline"
+                    >
+                      {e.studentName}
+                    </Link>
                     <span className="text-muted-foreground">{e.planName}</span>
                   </div>
                   <form action={endEnrollmentAction}>

@@ -2,6 +2,7 @@
 
 import {
   CalendarCheck,
+  ChartColumn,
   CalendarDays,
   CalendarPlus,
   ClipboardCheck,
@@ -47,6 +48,7 @@ const ICONS: Record<NavIcon, LucideIcon> = {
   payroll: ReceiptText,
   materials: FolderOpen,
   assignments: ClipboardList,
+  progress: ChartColumn,
 };
 
 /** Menú lateral (escritorio). */

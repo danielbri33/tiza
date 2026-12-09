@@ -18,7 +18,8 @@ export type NavIcon =
   | "delinquency"
   | "payroll"
   | "materials"
-  | "assignments";
+  | "assignments"
+  | "progress";
 
 export type NavItem = { href: string; label: string; icon: NavIcon };
 export type NavSection = { title: string; items: NavItem[] };
@@ -66,6 +67,7 @@ export function navSections(roles: readonly Role[]): NavSection[] {
         { href: "/profe/disponibilidad", label: "Disponibilidad", icon: "availability" },
         { href: "/profe/tareas", label: "Tareas", icon: "assignments" },
         { href: "/profe/materiales", label: "Materiales", icon: "materials" },
+        { href: "/profe/progreso", label: "Progreso", icon: "progress" },
         { href: "/profe/liquidaciones", label: "Liquidaciones", icon: "payroll" },
       ],
     });
@@ -78,6 +80,7 @@ export function navSections(roles: readonly Role[]): NavSection[] {
         { href: "/familia/clases", label: "Clases", icon: "classes" },
         { href: "/familia/tareas", label: "Tareas", icon: "assignments" },
         { href: "/familia/materiales", label: "Materiales", icon: "materials" },
+        { href: "/familia/progreso", label: "Progreso", icon: "progress" },
         { href: "/familia/reservar", label: "Reservar", icon: "booking" },
         { href: "/familia/pagos", label: "Pagos", icon: "billing" },
       ],
