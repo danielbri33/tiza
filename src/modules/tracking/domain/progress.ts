@@ -35,6 +35,8 @@ export type StudentProgress = {
   topics: string[];
 };
 
+const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
+
 /**
  * Progreso de un alumno en un mes (sección 7 de la SPEC).
  *
@@ -60,17 +62,61 @@ export function studentProgress(
   notes: readonly ProgressNote[],
   month: string,
 ): StudentProgress {
-  // TODO(tú):
-  // 1. Valida `month` con una expresión regular (mes 01–12).
-  // 2. Una función `inMonth(date)` que mire si la fecha empieza con `${month}-`.
-  // 3. Asistencia: cuenta presentes y marcadas del mes; ojo con dividir por 0.
-  // 4. Promedio: valida cada nota; suma en décimas. Para redondear "medio hacia
-  //    arriba" sin decimales de coma flotante: Math.floor((2 * suma + n) / (2 * n)).
-  // 5. Tareas: entregadas y asignadas del mes.
-  // 6. Temas: ordena una COPIA por fecha; usa un Set con la versión normalizada.
-  void attendance;
-  void submissions;
-  void notes;
-  void month;
-  throw new Error("TODO(tú): studentProgress");
+  if (!MONTH.test(month)) throw new RangeError(`Mes inválido: "${month}" (se espera YYYY-MM).`);
+  const inMonth = (date: string) => date.startsWith(`${month}-`);
+
+  // Asistencia: las pendientes no cuentan.
+  let present = 0;
+  let marked = 0;
+  for (const a of attendance) {
+    if (!inMonth(a.date) || a.attendance === "pending") continue;
+    marked++;
+    if (a.attendance === "present") present++;
+  }
+  const attendanceBp = marked === 0 ? null : Math.floor((present * 10000) / marked);
+
+  // Tareas y promedio.
+  let assigned = 0;
+  let submitted = 0;
+  let scoreSum = 0;
+  let gradedCount = 0;
+  for (const s of submissions) {
+    if (!inMonth(s.dueOn)) continue;
+    assigned++;
+    if (s.status === "submitted" || s.status === "graded") submitted++;
+    if (s.status === "graded" && s.scoreTenths !== null) {
+      if (!Number.isInteger(s.scoreTenths) || s.scoreTenths < 10 || s.scoreTenths > 70) {
+        throw new RangeError("Las notas deben ser enteros entre 10 y 70 décimas (1,0–7,0).");
+      }
+      scoreSum += s.scoreTenths;
+      gradedCount++;
+    }
+  }
+  // Medio hacia arriba con enteros: floor((2·suma + n) / (2·n)) = round(suma / n).
+  const averageTenths =
+    gradedCount === 0 ? null : Math.floor((2 * scoreSum + gradedCount) / (2 * gradedCount));
+
+  // Temas: por fecha, sin vacíos ni repetidos (comparación sin mayúsculas ni espacios).
+  const seen = new Set<string>();
+  const topics: string[] = [];
+  const byDate = notes.filter((n) => inMonth(n.date)).sort((a, b) => a.date.localeCompare(b.date));
+  for (const n of byDate) {
+    const topic = n.topic.trim();
+    const key = topic.toLocaleLowerCase("es");
+    if (!topic || seen.has(key)) continue;
+    seen.add(key);
+    topics.push(topic);
+  }
+
+  return {
+    month,
+    present,
+    marked,
+    attendanceBp,
+    averageTenths,
+    gradedCount,
+    submitted,
+    assigned,
+    topics,
+  };
 }
