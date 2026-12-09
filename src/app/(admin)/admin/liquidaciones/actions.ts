@@ -6,6 +6,11 @@ import { z } from "zod";
 import { requireMember } from "@/lib/current-member";
 import { PayrollError } from "@/modules/payroll/application/common";
 import { preparePayroll } from "@/modules/payroll/application/prepare";
+import {
+  approvePayroll,
+  returnToDraft,
+  submitForReview,
+} from "@/modules/payroll/application/workflow";
 
 export type PayrollFormState =
   { status: "idle" } | { status: "ok"; message: string } | { status: "error"; message: string };
@@ -41,4 +46,54 @@ export async function preparePayrollAction(
     if (error instanceof PayrollError) return { status: "error", message: error.message };
     throw error;
   }
+}
+
+const runIdSchema = z.uuid();
+
+async function runStep(
+  fn: (m: Awaited<ReturnType<typeof payrollMember>>) => Promise<unknown>,
+  ok: string,
+): Promise<PayrollFormState> {
+  const m = await payrollMember();
+  try {
+    await fn(m);
+  } catch (error) {
+    if (error instanceof PayrollError) return { status: "error", message: error.message };
+    throw error;
+  }
+  revalidatePath("/admin/liquidaciones");
+  return { status: "ok", message: ok };
+}
+
+async function payrollMember() {
+  const m = await requireMember(["owner", "admin"]);
+  return { organizationId: m.organization.id, actor: m.actor };
+}
+
+export async function submitForReviewAction(
+  _prev: PayrollFormState,
+  formData: FormData,
+): Promise<PayrollFormState> {
+  const runId = runIdSchema.safeParse(formData.get("runId"));
+  if (!runId.success) return { status: "error", message: "Liquidación inválida." };
+  return runStep((m) => submitForReview(m, runId.data), "Enviada a revisión.");
+}
+
+export async function returnToDraftAction(
+  _prev: PayrollFormState,
+  formData: FormData,
+): Promise<PayrollFormState> {
+  const runId = runIdSchema.safeParse(formData.get("runId"));
+  if (!runId.success) return { status: "error", message: "Liquidación inválida." };
+  const reason = String(formData.get("reason") ?? "");
+  return runStep((m) => returnToDraft(m, { runId: runId.data, reason }), "Devuelta a borrador.");
+}
+
+export async function approvePayrollAction(
+  _prev: PayrollFormState,
+  formData: FormData,
+): Promise<PayrollFormState> {
+  const runId = runIdSchema.safeParse(formData.get("runId"));
+  if (!runId.success) return { status: "error", message: "Liquidación inválida." };
+  return runStep((m) => approvePayroll(m, runId.data), "Aprobada.");
 }

@@ -12,6 +12,8 @@ export const ACCOUNTS = {
   mercadopago: "cash:mercadopago",
   bank: "cash:bank",
   withholding: "withholding:payable",
+  /** Gasto en honorarios de profes (debe al aprobar una liquidación). */
+  teacherExpense: "expense:teachers",
 } as const;
 
 export function receivable(studentId: string): string {

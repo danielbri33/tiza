@@ -14,6 +14,10 @@ const MESSAGES = {
   future_period: "Ese mes todavía no empieza.",
   missing_rate: "Falta la tasa de retención de ese año. Pídele al equipo de Tiza que la cargue.",
   negative_gross: "Los ajustes dejan el bruto bajo 0. Revisa los montos.",
+  wrong_status: "Esa liquidación ya cambió de estado. Recarga la página.",
+  not_prepared: "Prepara la liquidación antes de enviarla a revisión.",
+  reason_required: "Escribe el motivo (al menos 5 letras).",
+  open_objections: "El profe tiene objeciones sin responder. Respóndelas antes de aprobar.",
 } as const;
 
 export type PayrollErrorCode = keyof typeof MESSAGES;

@@ -14,6 +14,7 @@ import { currentPayrollPeriod, previousPeriod } from "@/modules/payroll/applicat
 import { payrollPeriodOverview, type RunStatus } from "@/modules/payroll/application/queries";
 
 import { PrepareForm } from "./prepare-form";
+import { RunActions } from "./run-actions";
 
 export const metadata: Metadata = { title: "Liquidaciones · Tiza" };
 
@@ -132,6 +133,9 @@ async function Content({ searchParams }: Pick<PageProps<"/admin/liquidaciones">,
                 <th scope="col" className="p-3 text-right font-medium">
                   Líquido
                 </th>
+                <th scope="col" className="p-3 text-right font-medium">
+                  <span className="sr-only">Acciones</span>
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -147,6 +151,14 @@ async function Content({ searchParams }: Pick<PageProps<"/admin/liquidaciones">,
                   <td className="p-3 text-right font-medium">
                     {r.net === null ? "—" : formatCLP(r.net)}
                   </td>
+                  <td className="p-3 text-right">
+                    <RunActions
+                      runId={r.id}
+                      status={r.status}
+                      teacherName={r.teacherName}
+                      isOwner={actor.roles.includes("owner")}
+                    />
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -158,6 +170,7 @@ async function Content({ searchParams }: Pick<PageProps<"/admin/liquidaciones">,
                 <td className="p-3 text-right font-medium">{formatCLP(totals.gross)}</td>
                 <td className="p-3" />
                 <td className="p-3 text-right font-medium">{formatCLP(totals.net)}</td>
+                <td className="p-3" />
               </tr>
             </tfoot>
           </table>

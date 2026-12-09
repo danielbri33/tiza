@@ -19,7 +19,8 @@ export type AuditAction =
   | "org.settings"
   | "payment.reconcile"
   | "payment.rejectTransfer"
-  | "payroll.approve";
+  | "payroll.approve"
+  | "payroll.returnToDraft";
 
 const REQUIRES_REASON: ReadonlySet<AuditAction> = new Set([
   "membership.remove",
@@ -28,6 +29,7 @@ const REQUIRES_REASON: ReadonlySet<AuditAction> = new Set([
   "payment.requestRefund",
   "payment.rejectRefund",
   "payment.rejectTransfer",
+  "payroll.returnToDraft",
 ]);
 
 export type AuditEntry = {
