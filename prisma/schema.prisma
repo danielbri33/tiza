@@ -1214,12 +1214,14 @@ model LessonNote {
   privateNotes   String?        @map("private_notes")
   visibility     NoteVisibility @default(guardians_and_students)
   createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime       @default(now()) @map("updated_at") @db.Timestamptz(3)
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   lesson       Lesson       @relation(fields: [lessonId], references: [id], onDelete: Cascade)
   author       User         @relation(fields: [authorId], references: [id])
 
-  @@index([lessonId])
+  /// Una nota por clase (se edita, no se duplica).
+  @@unique([lessonId])
   @@map("lesson_notes")
 }
 

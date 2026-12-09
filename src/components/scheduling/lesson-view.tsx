@@ -7,6 +7,8 @@ import type { Role } from "@/modules/identity/domain/permissions";
 import { SchedulingError } from "@/modules/scheduling/application/common";
 import { getLesson } from "@/modules/scheduling/application/lessons";
 
+import { LessonNoteSection } from "@/components/tracking/lesson-note-section";
+
 import { LESSON_STATUS_LABEL } from "./calendar-colors";
 import { AttendanceForm } from "./attendance-form";
 import { LessonPanel } from "./lesson-panel";
@@ -90,6 +92,8 @@ export async function LessonView({
           </ul>
         )}
       </section>
+
+      <LessonNoteSection member={{ organizationId: organization.id, actor }} lessonId={lesson.id} />
 
       {lesson.events.length > 0 && (
         <section aria-labelledby="history-title" className="flex flex-col gap-3">

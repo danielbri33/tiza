@@ -9,6 +9,7 @@ import { MakeupPicker } from "@/components/scheduling/makeup-picker";
 import { requireMember } from "@/lib/current-member";
 import { formatDateCL, formatTimeCL, formatWeekdayCL } from "@/lib/format";
 import { listOpenMakeups, upcomingForFamily } from "@/modules/scheduling/application/lessons";
+import { recentNotesForFamily } from "@/modules/tracking/application/notes";
 
 export const metadata: Metadata = { title: "Clases · Tiza" };
 
@@ -29,6 +30,7 @@ async function Content() {
   const member = { organizationId: organization.id, actor };
   const lessons = await upcomingForFamily(member);
   const makeups = await listOpenMakeups(member);
+  const notes = await recentNotesForFamily(member);
   const many = new Set(lessons.map((l) => l.studentName)).size > 1;
 
   return (
@@ -69,6 +71,34 @@ async function Content() {
                 </li>
               );
             })}
+          </ul>
+        )}
+      </section>
+
+      <section aria-labelledby="notes-title" className="flex flex-col gap-3">
+        <h2 id="notes-title" className="text-lg font-semibold">
+          Lo que se vio en clases
+        </h2>
+        {notes.length === 0 ? (
+          <p className="text-muted-foreground">Aún no hay notas de clases del último mes.</p>
+        ) : (
+          <ul className="flex flex-col divide-y rounded-lg border">
+            {notes.map((n) => (
+              <li key={`${n.lessonId}-${n.studentName}`}>
+                <Link
+                  href={`/familia/clases/${n.lessonId}`}
+                  className="flex flex-col gap-1 p-3 text-sm hover:bg-accent/50 focus-visible:outline-2 focus-visible:outline-ring"
+                >
+                  <span className="text-muted-foreground">
+                    {formatDateCL(n.startsAt)} · {n.title} · {n.teacherName}
+                    {many && ` · ${n.studentName}`}
+                  </span>
+                  <span className="font-medium">{n.topic}</span>
+                  <span>{n.summary}</span>
+                  {n.publicNotes && <span className="text-muted-foreground">{n.publicNotes}</span>}
+                </Link>
+              </li>
+            ))}
           </ul>
         )}
       </section>
