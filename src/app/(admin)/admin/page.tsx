@@ -2,12 +2,15 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 
+import { LiveActivity } from "@/components/notifications/live-activity";
 import { requireMember } from "@/lib/current-member";
+import { recentActivity } from "@/modules/notifications/application/activity";
 
 export const metadata: Metadata = { title: "Administración · Tiza" };
 
 async function AdminHomeContent() {
-  const { organization } = await requireMember(["owner", "admin"]);
+  const { organization, actor } = await requireMember(["owner", "admin"]);
+  const activity = await recentActivity({ organizationId: organization.id, actor });
   return (
     <section className="flex flex-col gap-4">
       <div className="flex flex-col gap-2">
@@ -23,6 +26,7 @@ async function AdminHomeContent() {
           </Link>
         </li>
       </ul>
+      <LiveActivity initial={activity.items} lastId={activity.lastId} />
     </section>
   );
 }
