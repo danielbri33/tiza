@@ -230,6 +230,22 @@ describe("Morosidad, recordatorios y bloqueo por deuda", () => {
       );
       expect(events).toHaveLength(1);
       expect(events[0]!.payload).toMatchObject({ kind: "before_due", amount: 25_000 });
+
+      // Campanita al apoderado, una vez por recordatorio.
+      const notices = await admin.notification.findMany({
+        where: { dedupeKey: { startsWith: "payment-reminder:" }, userId: guardian.user_id },
+      });
+      const forSoon = notices.filter((n) => n.dedupeKey!.includes(soon));
+      const forLate = notices.filter((n) => n.dedupeKey!.includes(late));
+      expect(forSoon).toHaveLength(1);
+      expect(forSoon[0]).toMatchObject({
+        kind: "payment_due",
+        title: "Pago por vencer",
+        link: "/familia/pagos",
+      });
+      expect(forSoon[0]!.body).toContain("$25.000");
+      expect(forLate).toHaveLength(1);
+      expect(forLate[0]).toMatchObject({ kind: "overdue", title: "Pago vencido" });
     });
   });
 

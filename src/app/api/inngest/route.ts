@@ -3,6 +3,7 @@ import { serve } from "inngest/next";
 import { inngest } from "@/lib/inngest";
 import { monthlyChargesJob } from "@/modules/billing/infrastructure/monthly-charges-job";
 import { paymentRemindersJob } from "@/modules/billing/infrastructure/payment-reminders-job";
+import { attendanceAlertsJob } from "@/modules/scheduling/infrastructure/attendance-alerts-job";
 import { lessonRemindersJob } from "@/modules/scheduling/infrastructure/lesson-reminders-job";
 import { meetingLinksJob } from "@/modules/scheduling/infrastructure/meeting-links-job";
 import { payrollCloseJob } from "@/modules/payroll/infrastructure/payroll-close-job";
@@ -20,5 +21,6 @@ export const { GET, POST, PUT } = serve({
     monthlyReportsJob,
     meetingLinksJob,
     lessonRemindersJob,
+    attendanceAlertsJob,
   ],
 });

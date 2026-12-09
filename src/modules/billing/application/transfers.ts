@@ -1,7 +1,8 @@
 import { auditLog } from "@/lib/audit";
-import { localDateKey } from "@/lib/format";
+import { formatCLP, localDateKey } from "@/lib/format";
 import { emitEvent } from "@/lib/outbox";
 import { can } from "@/modules/identity/domain/permissions";
+import { notify, userIdsWithRoles } from "@/modules/notifications/application/notifications";
 import { localToUtc } from "@/modules/scheduling/domain/availability";
 
 import { ACCOUNTS, receivable } from "../domain/accounts";
@@ -89,6 +90,18 @@ export async function reportTransfer(
         student_id: student.id,
         amount: input.amount,
         transferred_on: input.transferredOn,
+      });
+      const name = await tx.user.findUnique({
+        where: { id: student.userId },
+        select: { name: true },
+      });
+      await notify(tx, member.organizationId, {
+        userIds: await userIdsWithRoles(tx, ["owner", "admin"]),
+        kind: "transfer_pending",
+        title: "Transferencia por conciliar",
+        body: `${name?.name ?? "Un alumno"}: ${formatCLP(input.amount)}. Revísala en Cobros.`,
+        link: "/admin/cobros",
+        dedupeKey: `transfer-reported:${payment.id}`,
       });
       return { paymentId: payment.id };
     },

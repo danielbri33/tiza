@@ -4,6 +4,7 @@ import { type Tx, withOrg } from "@/lib/db";
 import { localDateKey } from "@/lib/format";
 import { emitEvent } from "@/lib/outbox";
 import { type Actor, can, type Role } from "@/modules/identity/domain/permissions";
+import { notify } from "@/modules/notifications/application/notifications";
 
 import { type Attendance, shouldAlertAbsences } from "../domain/absences";
 import { type AttendanceDecision, canMarkAttendance } from "../domain/attendance-window";
@@ -311,10 +312,44 @@ export async function markAttendance(
             lessonId: lesson.id,
             streak: settings.consecutiveAbsencesAlert,
           });
+          await notifyAbsenceStreak(tx, orgId, {
+            studentId: change.studentId,
+            lessonId: lesson.id,
+            streak: settings.consecutiveAbsencesAlert,
+          });
         }
       }
       return { mode: decision.mode, changed: changes.length };
     },
     client,
   );
+}
+
+/**
+ * Campanita al apoderado (o al alumno, si no tiene) cuando el alumno llega a
+ * N faltas seguidas sin aviso. Una vez por clase que completa la racha.
+ */
+async function notifyAbsenceStreak(
+  tx: Tx,
+  organizationId: string,
+  { studentId, lessonId, streak }: { studentId: string; lessonId: string; streak: number },
+) {
+  const student = await tx.student.findUnique({
+    where: { id: studentId },
+    select: {
+      userId: true,
+      user: { select: { name: true } },
+      guardians: { select: { guardian: { select: { userId: true } } } },
+    },
+  });
+  if (!student) return;
+  const guardianIds = student.guardians.map((g) => g.guardian.userId);
+  await notify(tx, organizationId, {
+    userIds: guardianIds.length > 0 ? guardianIds : [student.userId],
+    kind: "absences_in_row",
+    title: `${streak} faltas seguidas`,
+    body: `${student.user.name} faltó sin aviso a sus últimas ${streak} clases.`,
+    link: "/familia/clases",
+    dedupeKey: `absences-in-row:${studentId}:${lessonId}`,
+  });
 }

@@ -40,6 +40,7 @@ const NOW = new Date("2027-09-10T15:00:00Z"); // 10 sep 2027, 12:00 en Chile (UT
 
 describe("Transferencias informadas y conciliación", () => {
   let app: PrismaClient;
+  let admin: PrismaClient;
   const inCumbre = <T>(fn: (tx: Tx) => Promise<T>) => withOrg(CUMBRE, fn, { client: app });
   const as = async (userId: string) => ({
     organizationId: CUMBRE,
@@ -60,11 +61,11 @@ describe("Transferencias informadas y conciliación", () => {
     );
 
   beforeAll(async () => {
-    ({ app } = await connectAndSeed());
+    ({ app, admin } = await connectAndSeed());
   });
 
   afterAll(async () => {
-    await app.$disconnect();
+    await Promise.all([app.$disconnect(), admin.$disconnect()]);
   });
 
   it("la familia ve los datos bancarios de la academia", async () => {
@@ -96,6 +97,21 @@ describe("Transferencias informadas y conciliación", () => {
       }),
     );
     expect(events).toBe(1);
+
+    // Campanita a la dueña y a los admin, con el enlace a Cobros.
+    const notices = await admin.notification.findMany({
+      where: { dedupeKey: `transfer-reported:${paymentId}` },
+    });
+    const staff = new Set(
+      memberships.filter((m) => m.role === "owner" || m.role === "admin").map((m) => m.user_id),
+    );
+    expect(new Set(notices.map((n) => n.userId))).toEqual(staff);
+    expect(notices[0]).toMatchObject({
+      kind: "transfer_pending",
+      title: "Transferencia por conciliar",
+      link: "/admin/cobros",
+    });
+    expect(notices[0]!.body).toContain("$45.000");
   });
 
   it("rechaza montos y fechas inválidos", async () => {

@@ -190,6 +190,20 @@ describe("Asistencia", () => {
       );
       expect((await streakEvents()).length - before).toBe(expected);
     }
+
+    // Campanita: el apoderado (o el alumno, si no tiene) recibe un solo aviso.
+    const notices = await admin.notification.findMany({
+      where: { kind: "absences_in_row", dedupeKey: { startsWith: `absences-in-row:${student}:` } },
+    });
+    const guardianUsers = await admin.studentGuardian.findMany({
+      where: { studentId: student },
+      select: { guardian: { select: { userId: true } } },
+    });
+    const owner = await admin.student.findUniqueOrThrow({ where: { id: student } });
+    const expectedUsers =
+      guardianUsers.length > 0 ? guardianUsers.map((g) => g.guardian.userId) : [owner.userId];
+    expect(notices.map((n) => n.userId).sort()).toEqual(expectedUsers.sort());
+    expect(notices[0]).toMatchObject({ title: "2 faltas seguidas", link: "/familia/clases" });
   });
 
   it("Mis clases de hoy: las de hoy y las anteriores con plazo y sin marcar", async () => {

@@ -7,6 +7,7 @@ export type NotificationKind =
   | "absences_in_row"
   | "transfer_pending"
   | "overdue"
+  | "payment_due"
   | (string & {});
 
 /** Lo que muestra el número de la campanita: "1"…"9", "9+" o nada. */

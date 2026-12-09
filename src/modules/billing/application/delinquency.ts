@@ -1,9 +1,10 @@
 import type { PrismaClient } from "@/generated/prisma/client";
 import { type Tx, withOrg } from "@/lib/db";
-import { localDateKey } from "@/lib/format";
+import { formatCLP, formatDateCL, localDateKey } from "@/lib/format";
 import { emitEvent } from "@/lib/outbox";
 import { isUniqueViolation } from "@/lib/pg-error";
 import { can } from "@/modules/identity/domain/permissions";
+import { notify } from "@/modules/notifications/application/notifications";
 
 import { receivable } from "../domain/accounts";
 import { type Aging, agingStatus } from "../domain/aging";
@@ -199,6 +200,7 @@ export async function sendRemindersForOrg(
             due_on: reminder.dueOn,
             amount: reminder.amount,
           });
+          await notifyPayer(tx, organizationId, row.studentId, reminder);
         },
         { client },
       );
@@ -225,4 +227,47 @@ export async function runPaymentRemindersJob(
     results.push(await sendRemindersForOrg(organizationId, { client, now }));
   }
   return results;
+}
+
+const REMINDER_TITLES: Record<ReminderKind, string> = {
+  before_due: "Pago por vencer",
+  due_today: "Hoy vence un pago",
+  overdue_7: "Pago vencido",
+};
+
+/**
+ * Campanita del recordatorio de pago: al apoderado que paga (si no hay uno
+ * marcado, a sus apoderados; si no tiene, al alumno). Va en la misma transacción que payment_reminders, así
+ * que sale una sola vez.
+ */
+async function notifyPayer(
+  tx: Tx,
+  organizationId: string,
+  studentId: string,
+  reminder: { kind: ReminderKind; dueOn: string; amount: number },
+) {
+  const student = await tx.student.findUnique({
+    where: { id: studentId },
+    select: {
+      userId: true,
+      user: { select: { name: true } },
+      guardians: { select: { isPayer: true, guardian: { select: { userId: true } } } },
+    },
+  });
+  if (!student) return;
+  const payers = student.guardians.filter((g) => g.isPayer).map((g) => g.guardian.userId);
+  const guardians = student.guardians.map((g) => g.guardian.userId);
+  const amount = formatCLP(reminder.amount);
+  const due = formatDateCL(new Date(`${reminder.dueOn}T12:00:00Z`));
+  await notify(tx, organizationId, {
+    userIds: payers.length > 0 ? payers : guardians.length > 0 ? guardians : [student.userId],
+    kind: reminder.kind === "overdue_7" ? "overdue" : "payment_due",
+    title: REMINDER_TITLES[reminder.kind],
+    body:
+      reminder.kind === "overdue_7"
+        ? `${student.user.name} tiene ${amount} vencidos desde el ${due}.`
+        : `${student.user.name}: ${amount}, vence el ${due}.`,
+    link: "/familia/pagos",
+    dedupeKey: `payment-reminder:${studentId}:${reminder.kind}:${reminder.dueOn}`,
+  });
 }
