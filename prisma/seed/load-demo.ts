@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { type Tx, withOrg } from "@/lib/db";
 
+import { demoFilename, demoPdf } from "./demo-files";
 import type { DemoSeed } from "./demo-schema";
 
 /**
@@ -77,6 +78,12 @@ function instant(value: string): Date {
 
 function sha256(value: string): string {
   return createHash("sha256").update(value).digest("hex");
+}
+
+/** UUID estable a partir de un texto (para filas derivadas del seed). */
+function stableUuid(value: string): string {
+  const h = createHash("sha256").update(value).digest("hex");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
 }
 
 /** Busca la organización de una fila a partir de su padre. */
@@ -598,16 +605,41 @@ async function loadOrganization(tx: Tx, data: DemoSeed, orgId: string): Promise<
     ),
   });
 
+  // Materiales de archivo: cada uno con su fila en `files` y un PDF de ejemplo
+  // (lo sube `pnpm storage:init`). El autor es el usuario del profe.
+  const teacherUser = new Map(data.teachers.map((t) => [t.id, t.user_id]));
+  const materials = mine(data.materials).map((m) => ({
+    ...m,
+    authorId: teacherUser.get(m.uploaded_by) ?? m.uploaded_by,
+    fileId: m.kind === "file" && m.storage_key ? stableUuid(`file:${m.id}`) : null,
+  }));
+  await tx.file.createMany({
+    data: materials.flatMap((m) =>
+      m.fileId && m.storage_key
+        ? [
+            {
+              id: m.fileId,
+              organizationId: orgId,
+              storageKey: m.storage_key,
+              filename: demoFilename(m.storage_key),
+              contentType: "application/pdf",
+              sizeBytes: demoPdf(m.title).byteLength,
+              uploadedById: m.authorId,
+            },
+          ]
+        : [],
+    ),
+  });
   await tx.material.createMany({
-    data: mine(data.materials).map((m) => ({
+    data: materials.map((m) => ({
       id: m.id,
       organizationId: orgId,
       groupId: m.group_id,
       title: m.title,
       kind: m.kind,
-      storageKey: m.storage_key ?? null,
-      url: m.url ?? null,
-      uploadedByTeacherId: m.uploaded_by,
+      fileId: m.fileId,
+      url: m.kind === "link" ? (m.url ?? null) : null,
+      createdById: m.authorId,
     })),
   });
 

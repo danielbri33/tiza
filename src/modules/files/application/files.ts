@@ -6,6 +6,7 @@ import type { PrismaClient } from "@/generated/prisma/client";
 import { type Tx, withOrg } from "@/lib/db";
 import { emitEvent } from "@/lib/outbox";
 import type { Actor } from "@/modules/identity/domain/permissions";
+import { canReadMaterialFile } from "@/modules/tracking/application/materials";
 
 import { checkUpload, parseStorageKey, storageKeyFor, type UploadProblem } from "../domain/upload";
 import { defaultStorage, type FileStorage } from "../infrastructure/storage";
@@ -170,8 +171,8 @@ export async function confirmUpload(
 
 /**
  * URL firmada (10 min) para descargar un archivo con su nombre original.
- * Por ahora lo descargan quien lo subió, la dueña y el admin; las tareas,
- * entregas y materiales suman sus propias reglas de lectura.
+ * Lo descargan quien lo subió, la dueña, el admin y quien ve el material del
+ * que es parte (las tareas y entregas suman sus reglas en el paso siguiente).
  * A quien no puede verlo se le responde "no encontrado" (no se revela que existe).
  */
 export async function fileDownloadUrl(
@@ -180,22 +181,25 @@ export async function fileDownloadUrl(
   options: FilesOptions = {},
 ): Promise<string> {
   if (!z.uuid().safeParse(fileId).success) throw new FileError("not_found");
+  const { actor } = member;
   const file = await runAs(
     member,
-    (tx) =>
-      tx.file.findUnique({
+    async (tx) => {
+      const row = await tx.file.findUnique({
         where: { id: fileId },
         select: { storageKey: true, filename: true, uploadedById: true },
-      }),
+      });
+      if (!row) return null;
+      const allowed =
+        row.uploadedById === actor.userId ||
+        actor.roles.includes("owner") ||
+        actor.roles.includes("admin") ||
+        (await canReadMaterialFile(tx, actor, fileId));
+      return allowed ? row : null;
+    },
     options.client,
   );
-  const { actor } = member;
-  const allowed =
-    file !== null &&
-    (file.uploadedById === actor.userId ||
-      actor.roles.includes("owner") ||
-      actor.roles.includes("admin"));
-  if (!file || !allowed) throw new FileError("not_found");
+  if (!file) throw new FileError("not_found");
 
   const storage = options.storage ?? defaultStorage();
   return storage.presignDownload(file.storageKey, file.filename);

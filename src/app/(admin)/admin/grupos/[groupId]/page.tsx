@@ -7,11 +7,14 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 
 import { scheduleText } from "@/components/scheduling/schedule-text";
+import { MaterialForm } from "@/components/tracking/material-form";
+import { MaterialsList } from "@/components/tracking/materials-list";
 import { Button } from "@/components/ui/button";
 import { requireMember } from "@/lib/current-member";
 import { formatDateCL, formatTimeCL, formatWeekdayCL, localDateKey } from "@/lib/format";
 import { SchedulingError } from "@/modules/scheduling/application/common";
 import { getGroup, groupFormOptions } from "@/modules/scheduling/application/groups";
+import { groupMaterials } from "@/modules/tracking/application/materials";
 
 import { endEnrollmentAction } from "../actions";
 import { EnrollForm, GenerateForm } from "./group-forms";
@@ -56,6 +59,7 @@ async function Content({ params }: Pick<PageProps<"/admin/grupos/[groupId]">, "p
     throw error;
   }
   const options = await groupFormOptions(member);
+  const materials = await groupMaterials(member, group.id);
   const enrolledIds = new Set(group.enrollments.map((e) => e.studentId));
   const now = new TZDate(new Date(), "America/Santiago");
   const months = [now, addMonths(now, 1)].map((d) => ({
@@ -143,6 +147,24 @@ async function Content({ params }: Pick<PageProps<"/admin/grupos/[groupId]">, "p
           )}
         </div>
       </div>
+
+      <section aria-labelledby="materials-title" className="flex flex-col gap-4">
+        <h2 id="materials-title" className="text-lg font-semibold">
+          Materiales
+        </h2>
+        <div className="grid gap-8 lg:grid-cols-2">
+          <MaterialsList
+            materials={materials.materials}
+            showTarget={false}
+            empty="Este grupo todavía no tiene materiales."
+          />
+          {materials.canPublish && (
+            <MaterialForm
+              targets={[{ value: `group:${group.id}`, label: group.name, group: "Grupos" }]}
+            />
+          )}
+        </div>
+      </section>
     </div>
   );
 }

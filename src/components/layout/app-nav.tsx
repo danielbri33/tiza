@@ -9,6 +9,7 @@ import {
   Ellipsis,
   House,
   HandCoins,
+  FolderOpen,
   ReceiptText,
   LayoutDashboard,
   type LucideIcon,
@@ -43,6 +44,7 @@ const ICONS: Record<NavIcon, LucideIcon> = {
   refunds: Undo2,
   delinquency: HandCoins,
   payroll: ReceiptText,
+  materials: FolderOpen,
 };
 
 /** Menú lateral (escritorio). */

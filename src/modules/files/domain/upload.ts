@@ -126,3 +126,11 @@ export function contentDisposition(filename: string): string {
   );
   return `attachment; filename="${ascii}"; filename*=UTF-8''${encoded}`;
 }
+
+const sizeFormat = new Intl.NumberFormat("es-CL", { maximumFractionDigits: 1 });
+
+/** Tamaño para mostrar: "850 KB", "3,2 MB". */
+export function formatFileSize(bytes: number): string {
+  if (bytes < 1024 * 1024) return `${sizeFormat.format(Math.max(1, bytes / 1024))} KB`;
+  return `${sizeFormat.format(bytes / (1024 * 1024))} MB`;
+}

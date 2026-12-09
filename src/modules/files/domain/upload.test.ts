@@ -4,6 +4,7 @@ import {
   checkUpload,
   contentDisposition,
   extensionOf,
+  formatFileSize,
   MAX_UPLOAD_BYTES,
   parseStorageKey,
   safeFilename,
@@ -159,5 +160,14 @@ describe("contentDisposition", () => {
     expect(contentDisposition(`a"b'c.pdf`)).toBe(
       `attachment; filename="a_b'c.pdf"; filename*=UTF-8''a%22b%27c.pdf`,
     );
+  });
+});
+
+describe("formatFileSize", () => {
+  it("muestra KB bajo 1 MB (mínimo 1) y MB con un decimal", () => {
+    expect(formatFileSize(10)).toBe("1 KB");
+    expect(formatFileSize(850 * 1024)).toBe("850 KB");
+    expect(formatFileSize(3.25 * 1024 * 1024)).toBe("3,3 MB");
+    expect(formatFileSize(20 * 1024 * 1024)).toBe("20 MB");
   });
 });

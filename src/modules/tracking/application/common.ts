@@ -7,12 +7,20 @@ export type TrackingMember = { organizationId: string; actor: Actor };
 
 export type TrackingOptions = { client?: PrismaClient; now?: Date };
 
+/** ¿Es dueña o admin? (ven todo el seguimiento del espacio). */
+export function isOwnerOrAdmin(actor: Actor): boolean {
+  return actor.roles.includes("owner") || actor.roles.includes("admin");
+}
+
 const MESSAGES = {
   forbidden: "No tienes permiso para hacer esto.",
   not_found: "No encontramos eso en este espacio.",
   lesson_not_started: "La clase todavía no empieza: escribe la nota cuando la hayas hecho.",
   lesson_cancelled: "Esa clase se canceló: no lleva nota.",
   invalid_note: "Escribe el tema (2 a 120 caracteres) y un resumen (hasta 2000).",
+  invalid_material:
+    "Escribe un título (2 a 120 caracteres) y sube un archivo o pega un enlace que empiece con https://.",
+  file_unavailable: "Ese archivo ya no está disponible: súbelo de nuevo.",
 } as const;
 
 export type TrackingErrorCode = keyof typeof MESSAGES;

@@ -4,7 +4,7 @@ import { useId, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { ACCEPT_ATTRIBUTE, MAX_UPLOAD_BYTES } from "@/modules/files/domain/upload";
+import { ACCEPT_ATTRIBUTE, formatFileSize, MAX_UPLOAD_BYTES } from "@/modules/files/domain/upload";
 
 import { confirmUploadAction, requestUploadAction } from "./file-actions";
 
@@ -15,14 +15,6 @@ type State =
   | { status: "uploading"; filename: string }
   | { status: "done"; file: UploadedFile }
   | { status: "error"; message: string };
-
-const sizeFormat = new Intl.NumberFormat("es-CL", { maximumFractionDigits: 1 });
-
-/** "850 KB", "3,2 MB". */
-export function formatFileSize(bytes: number): string {
-  if (bytes < 1024 * 1024) return `${sizeFormat.format(Math.max(1, bytes / 1024))} KB`;
-  return `${sizeFormat.format(bytes / (1024 * 1024))} MB`;
-}
 
 /**
  * Sube un archivo directo al bucket con URL firmada y deja su id en un input

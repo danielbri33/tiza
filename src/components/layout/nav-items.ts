@@ -16,7 +16,8 @@ export type NavIcon =
   | "security"
   | "refunds"
   | "delinquency"
-  | "payroll";
+  | "payroll"
+  | "materials";
 
 export type NavItem = { href: string; label: string; icon: NavIcon };
 export type NavSection = { title: string; items: NavItem[] };
@@ -62,6 +63,7 @@ export function navSections(roles: readonly Role[]): NavSection[] {
         { href: "/profe", label: "Mis clases", icon: "classes" },
         { href: "/profe/calendario", label: "Calendario", icon: "calendar" },
         { href: "/profe/disponibilidad", label: "Disponibilidad", icon: "availability" },
+        { href: "/profe/materiales", label: "Materiales", icon: "materials" },
         { href: "/profe/liquidaciones", label: "Liquidaciones", icon: "payroll" },
       ],
     });
@@ -72,6 +74,7 @@ export function navSections(roles: readonly Role[]): NavSection[] {
       items: [
         { href: "/familia", label: "Inicio", icon: "home" },
         { href: "/familia/clases", label: "Clases", icon: "classes" },
+        { href: "/familia/materiales", label: "Materiales", icon: "materials" },
         { href: "/familia/reservar", label: "Reservar", icon: "booking" },
         { href: "/familia/pagos", label: "Pagos", icon: "billing" },
       ],

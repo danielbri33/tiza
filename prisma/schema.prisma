@@ -289,6 +289,7 @@ model User {
   lessonNotes         LessonNote[]
   submissionsGraded   Submission[]
   files               File[]
+  materials           Material[]          @relation("MaterialAuthor")
   reportsGenerated    MonthlyReport[]
   notifications       Notification[]
   auditEntries        AuditLog[]
@@ -532,7 +533,6 @@ model Teacher {
   payrollRuns            PayrollRun[]
   objections             PayrollObjection[]
   assignments            Assignment[]
-  materials              Material[]
 
   @@unique([organizationId, userId])
   @@map("teachers")
@@ -1271,24 +1271,28 @@ model Submission {
   @@map("submissions")
 }
 
-/// Material por grupo o por alumno: archivo (en R2) o enlace.
+/// Material por grupo o por alumno (exactamente uno): archivo (en R2) o enlace.
 model Material {
-  id                  String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  organizationId      String       @map("organization_id") @db.Uuid
-  groupId             String?      @map("group_id") @db.Uuid
-  studentId           String?      @map("student_id") @db.Uuid
-  title               String
-  kind                MaterialKind
-  storageKey          String?      @map("storage_key")
-  url                 String?
-  uploadedByTeacherId String       @map("uploaded_by_teacher_id") @db.Uuid
-  createdAt           DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  id             String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  groupId        String?      @map("group_id") @db.Uuid
+  studentId      String?      @map("student_id") @db.Uuid
+  title          String
+  kind           MaterialKind
+  fileId         String?      @unique @map("file_id") @db.Uuid
+  url            String?
+  /// Quien lo publicó: la dueña o un profe.
+  createdById    String       @map("created_by") @db.Uuid
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   group        Group?       @relation(fields: [groupId], references: [id])
   student      Student?     @relation(fields: [studentId], references: [id])
-  uploadedBy   Teacher      @relation(fields: [uploadedByTeacherId], references: [id])
+  file         File?        @relation(fields: [fileId], references: [id], onDelete: Restrict)
+  createdBy    User         @relation("MaterialAuthor", fields: [createdById], references: [id], onDelete: Restrict)
 
+  @@index([groupId])
+  @@index([studentId])
   @@map("materials")
 }
 
@@ -1307,6 +1311,7 @@ model File {
   uploadedBy   User         @relation(fields: [uploadedById], references: [id])
   assignments  Assignment[] @relation("AssignmentAttachment")
   submissions  Submission[] @relation("SubmissionFile")
+  material     Material?
 
   @@map("files")
 }
