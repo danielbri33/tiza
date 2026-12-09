@@ -13,6 +13,8 @@ export type AuditAction =
   | "enrollment.end"
   | "attendance.correct"
   | "payment.refund"
+  | "payment.requestRefund"
+  | "payment.rejectRefund"
   | "payment.credentials"
   | "payment.reconcile"
   | "payment.rejectTransfer"
@@ -22,6 +24,8 @@ const REQUIRES_REASON: ReadonlySet<AuditAction> = new Set([
   "membership.remove",
   "attendance.correct",
   "payment.refund",
+  "payment.requestRefund",
+  "payment.rejectRefund",
   "payment.rejectTransfer",
 ]);
 

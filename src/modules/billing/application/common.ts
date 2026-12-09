@@ -17,6 +17,9 @@ const MESSAGES = {
   already_reviewed: "Esa transferencia ya fue revisada.",
   invalid_transfer: "Revisa el monto y la fecha de la transferencia.",
   reason_required: "Escribe el motivo (al menos 5 letras).",
+  refund_too_large: "El monto supera lo que queda por devolver de ese pago.",
+  not_refundable: "Ese pago no se puede devolver.",
+  refund_failed: "Mercado Pago no pudo hacer la devolución. Intenta de nuevo en unos minutos.",
   hold_expired: "La retención del horario venció. Vuelve a elegirlo.",
 } as const;
 

@@ -160,6 +160,14 @@ describe("Pagos con Mercado Pago", () => {
 
     it("puede pagar todo el saldo de una vez", async () => {
       const guardian = await as(guardianUserId);
+      // Otros archivos de test pueden dejar a la pupila con saldo a favor.
+      while ((await rawBalance(pupilId)) <= 0) {
+        await sellPackage(
+          await as(ownerId),
+          { studentId: pupilId, planId: packagePlan.id },
+          { client: app },
+        );
+      }
       const balance = await rawBalance(pupilId);
       const result = await createCheckout(
         guardian,

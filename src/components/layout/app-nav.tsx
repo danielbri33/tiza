@@ -10,6 +10,7 @@ import {
   House,
   LayoutDashboard,
   type LucideIcon,
+  Undo2,
   Settings2,
   ShieldCheck,
   UserPlus,
@@ -37,6 +38,7 @@ const ICONS: Record<NavIcon, LucideIcon> = {
   availability: Clock,
   home: House,
   security: ShieldCheck,
+  refunds: Undo2,
 };
 
 /** Menú lateral (escritorio). */
