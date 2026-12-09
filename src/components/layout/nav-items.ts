@@ -20,7 +20,8 @@ export type NavIcon =
   | "materials"
   | "assignments"
   | "progress"
-  | "reports";
+  | "reports"
+  | "online";
 
 export type NavItem = { href: string; label: string; icon: NavIcon };
 export type NavSection = { title: string; items: NavItem[] };
@@ -67,6 +68,7 @@ export function navSections(roles: readonly Role[]): NavSection[] {
         { href: "/profe", label: "Mis clases", icon: "classes" },
         { href: "/profe/calendario", label: "Calendario", icon: "calendar" },
         { href: "/profe/disponibilidad", label: "Disponibilidad", icon: "availability" },
+        { href: "/profe/clases-online", label: "Clases online", icon: "online" },
         { href: "/profe/tareas", label: "Tareas", icon: "assignments" },
         { href: "/profe/materiales", label: "Materiales", icon: "materials" },
         { href: "/profe/progreso", label: "Progreso", icon: "progress" },

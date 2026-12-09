@@ -12,6 +12,7 @@ import { LessonNoteSection } from "@/components/tracking/lesson-note-section";
 import { LESSON_STATUS_LABEL } from "./calendar-colors";
 import { AttendanceForm } from "./attendance-form";
 import { LessonPanel } from "./lesson-panel";
+import { MeetingLinkSection } from "./meeting-link";
 import { ATTENDANCE_LABEL, EVENT_LABEL } from "./lesson-text";
 
 /** Detalle de una clase con sus acciones. Se usa en las tres áreas. */
@@ -58,6 +59,11 @@ export async function LessonView({
           <p className="text-sm">Motivo: {lesson.cancellationReason}</p>
         )}
       </div>
+
+      <MeetingLinkSection
+        meeting={lesson.meeting}
+        isTeacher={actor.teacherId === lesson.teacherId}
+      />
 
       <LessonPanel
         lessonId={lesson.id}

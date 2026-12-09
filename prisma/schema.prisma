@@ -806,6 +806,10 @@ model Lesson {
   endsAt             DateTime     @map("ends_at") @db.Timestamptz(3)
   modality           Modality
   meetingUrl         String?      @map("meeting_url")
+  /// google_meet · fixed_link (null si no tiene enlace).
+  meetingProvider    String?      @map("meeting_provider")
+  /// Id del evento en el Google Calendar del profe (solo google_meet).
+  meetingEventId     String?      @map("meeting_event_id")
   location           String?
   status             LessonStatus @default(scheduled)
   cancellationReason String?      @map("cancellation_reason")

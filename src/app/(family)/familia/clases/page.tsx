@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+
+import { JoinLink } from "@/components/scheduling/meeting-link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 
@@ -51,10 +53,13 @@ async function Content() {
                     ? ATTENDANCE_LABEL[l.attendance]
                     : null;
               return (
-                <li key={`${l.id}-${l.studentName}`}>
+                <li
+                  key={`${l.id}-${l.studentName}`}
+                  className="flex flex-wrap items-center gap-2 pr-3"
+                >
                   <Link
                     href={`/familia/clases/${l.id}`}
-                    className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm hover:bg-accent/50 focus-visible:outline-2 focus-visible:outline-ring"
+                    className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-2 p-3 text-sm hover:bg-accent/50 focus-visible:outline-2 focus-visible:outline-ring"
                   >
                     <span>
                       <span className="block font-medium first-letter:uppercase">
@@ -68,6 +73,9 @@ async function Content() {
                     </span>
                     {note && <span className="text-muted-foreground">{note}</span>}
                   </Link>
+                  {l.meeting.kind === "link" && l.meeting.state === "open" && (
+                    <JoinLink url={l.meeting.url} />
+                  )}
                 </li>
               );
             })}

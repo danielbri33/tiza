@@ -6,6 +6,7 @@ import { isExclusionViolation } from "@/lib/pg-error";
 import { can } from "@/modules/identity/domain/permissions";
 
 import { localToUtc } from "../domain/availability";
+import { meetingInfo, type MeetingInfo } from "../domain/meeting";
 import type { AttendanceDecision } from "../domain/attendance-window";
 import {
   type Billing,
@@ -14,10 +15,11 @@ import {
 } from "../domain/cancellation";
 import { attendanceDecisionForView } from "./attendance";
 import { freeSlotsIn } from "./availability";
+import { type GoogleProviderFactory, syncMeetingEvent } from "./meeting-links";
 import { SchedulingError, type SchedulingMember } from "./common";
 import { loadSettings } from "./settings";
 
-type Options = { client?: PrismaClient; now?: Date };
+type Options = { client?: PrismaClient; now?: Date; google?: GoogleProviderFactory };
 
 function run<T>(member: SchedulingMember, fn: (tx: Tx) => Promise<T>, client?: PrismaClient) {
   return withOrg(member.organizationId, fn, { client, userId: member.actor.userId });
@@ -48,6 +50,8 @@ export type LessonDetail = {
   status: string;
   modality: "in_person" | "online";
   cancellationReason: string | null;
+  /** Enlace de la clase online (solo lo ven participantes y personal). */
+  meeting: MeetingInfo;
   attendees: { studentId: string; name: string; attendance: string }[];
   events: { type: string; at: Date; actorName: string | null; data: unknown }[];
   /** Si puede marcar o corregir la asistencia ahora. */
@@ -114,6 +118,7 @@ export async function getLesson(
         status: lesson.status,
         modality: lesson.modality,
         cancellationReason: lesson.cancellationReason,
+        meeting: meetingInfo(lesson, now),
         attendees: attendees
           .map((a) => ({
             studentId: a.studentId,
@@ -271,9 +276,9 @@ export async function previewCancellation(
 export async function cancelLesson(
   member: SchedulingMember,
   input: CancelInput,
-  { client, now = new Date() }: Options = {},
+  { client, now = new Date(), google }: Options = {},
 ): Promise<CancellationOutcome> {
-  return run(
+  const outcome = await run(
     member,
     async (tx) => {
       await tx.$queryRaw`SELECT id FROM lessons WHERE id = ${input.lessonId}::uuid FOR UPDATE`;
@@ -364,6 +369,8 @@ export async function cancelLesson(
     },
     client,
   );
+  await syncMeetingEvent(member.organizationId, input.lessonId, "cancelled", { client, google });
+  return outcome;
 }
 
 // ── Reagendar ───────────────────────────────────────────────────────
@@ -409,7 +416,7 @@ export async function rescheduleOptions(
 export async function rescheduleLesson(
   member: SchedulingMember,
   input: { lessonId: string; startsAt: Date },
-  { client, now = new Date() }: Options = {},
+  { client, now = new Date(), google }: Options = {},
 ): Promise<void> {
   try {
     await run(
@@ -486,6 +493,7 @@ export async function rescheduleLesson(
     if (isExclusionViolation(error)) throw new SchedulingError("slot_taken");
     throw error;
   }
+  await syncMeetingEvent(member.organizationId, input.lessonId, "moved", { client, google });
 }
 
 // ── Recuperaciones ──────────────────────────────────────────────────
@@ -673,6 +681,7 @@ export type UpcomingLesson = {
   endsAt: Date;
   status: string;
   attendance: string;
+  meeting: MeetingInfo;
 };
 
 /** Clases de los próximos días de los alumnos que esta persona puede ver. */
@@ -714,6 +723,7 @@ export async function upcomingForFamily(
           endsAt: r.lesson.endsAt,
           status: r.lesson.status,
           attendance: r.attendance,
+          meeting: meetingInfo(r.lesson, now),
         }))
         .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime());
     },

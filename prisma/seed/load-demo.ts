@@ -304,6 +304,7 @@ async function loadOrganization(tx: Tx, data: DemoSeed, orgId: string): Promise<
       endsAt: instant(l.ends_at),
       modality: l.modality,
       meetingUrl: l.meeting_url,
+      meetingProvider: l.meeting_url ? "fixed_link" : null,
       location: l.location,
       status: l.status,
       cancellationReason: l.cancellation_reason,

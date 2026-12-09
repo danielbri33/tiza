@@ -9,6 +9,7 @@ import { can } from "@/modules/identity/domain/permissions";
 import { localToUtc } from "../domain/availability";
 import { generateLessons, type WeeklySlot, type YearMonth } from "../domain/generate-lessons";
 import { overlaps } from "../domain/intervals";
+import { initialMeeting } from "./meeting-links";
 import { SchedulingError, type SchedulingMember } from "./common";
 
 type Options = { client?: PrismaClient; now?: Date };
@@ -365,6 +366,7 @@ export async function generateMonthLessons(
         include: { organization: { select: { address: true } } },
       });
       if (!group) throw new SchedulingError("not_found");
+      const meeting = await initialMeeting(tx, group.teacherId, group.modality);
 
       const pad = (n: number) => String(n).padStart(2, "0");
       const first = `${month.year}-${pad(month.month)}-01`;
@@ -424,6 +426,7 @@ export async function generateMonthLessons(
             endsAt: lesson.endsAt,
             modality: group.modality,
             location: group.modality === "in_person" ? group.organization.address : null,
+            ...meeting,
             source: "recurring",
           },
         });

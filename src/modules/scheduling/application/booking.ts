@@ -15,6 +15,7 @@ import {
 } from "../domain/booking";
 import { localToUtc } from "../domain/availability";
 import { freeSlotsIn } from "./availability";
+import { initialMeeting } from "./meeting-links";
 import { SchedulingError, type SchedulingMember } from "./common";
 import { loadSettings } from "./settings";
 
@@ -345,6 +346,7 @@ async function createBookedLesson(tx: Tx, input: BookedLessonInput): Promise<Con
       startsAt: hold.startsAt,
       endsAt: hold.endsAt,
       modality: input.modality,
+      ...(await initialMeeting(tx, hold.teacherId, input.modality)),
       source: "booking",
     },
   });

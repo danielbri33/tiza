@@ -30,6 +30,8 @@ const MESSAGES = {
   not_attendee: "Ese alumno no está en la clase.",
   blocked_by_debt:
     "Hay pagos vencidos hace más de lo que permite la academia. Ponte al día en Pagos para volver a reservar.",
+  invalid_meeting_url: "Pega un enlace de sala que empiece con https:// (Zoom, Meet o Teams).",
+  google_not_connected: "Primero conecta tu cuenta de Google y acepta el permiso de calendario.",
 } as const;
 
 export type SchedulingErrorCode = keyof typeof MESSAGES;
