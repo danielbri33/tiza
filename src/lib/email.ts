@@ -5,8 +5,14 @@
 export type Email = {
   to: string;
   subject: string;
+  /** Versión en texto plano (siempre). */
   text: string;
+  /** Versión HTML (React Email), opcional. */
+  html?: string;
 };
+
+/** Quien envía: en la app, sendEmail; en tests, un doble que los guarda. */
+export type EmailSender = (email: Email) => Promise<void>;
 
 export async function sendEmail(email: Email): Promise<void> {
   console.info(

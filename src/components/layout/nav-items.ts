@@ -19,7 +19,8 @@ export type NavIcon =
   | "payroll"
   | "materials"
   | "assignments"
-  | "progress";
+  | "progress"
+  | "reports";
 
 export type NavItem = { href: string; label: string; icon: NavIcon };
 export type NavSection = { title: string; items: NavItem[] };
@@ -53,6 +54,7 @@ export function navSections(roles: readonly Role[]): NavSection[] {
         { href: "/admin/morosidad", label: "Morosidad", icon: "delinquency" },
         { href: "/admin/devoluciones", label: "Devoluciones", icon: "refunds" },
         { href: "/admin/liquidaciones", label: "Liquidaciones", icon: "payroll" },
+        { href: "/admin/reportes", label: "Reportes", icon: "reports" },
         { href: "/admin/grupos", label: "Grupos", icon: "groups" },
         { href: "/admin/invitaciones", label: "Invitaciones", icon: "invite" },
       ],
@@ -81,6 +83,10 @@ export function navSections(roles: readonly Role[]): NavSection[] {
         { href: "/familia/tareas", label: "Tareas", icon: "assignments" },
         { href: "/familia/materiales", label: "Materiales", icon: "materials" },
         { href: "/familia/progreso", label: "Progreso", icon: "progress" },
+        // Los reportes mensuales los recibe el apoderado (el alumno no).
+        ...(roles.includes("guardian")
+          ? [{ href: "/familia/reportes", label: "Reportes", icon: "reports" as const }]
+          : []),
         { href: "/familia/reservar", label: "Reservar", icon: "booking" },
         { href: "/familia/pagos", label: "Pagos", icon: "billing" },
       ],

@@ -20,6 +20,11 @@ describe("navSections", () => {
     expect(hrefs(["guardian", "student"]).filter((h) => h === "/familia")).toHaveLength(1);
   });
 
+  it("los reportes mensuales son del apoderado, no del alumno", () => {
+    expect(hrefs(["guardian"])).toContain("/familia/reportes");
+    expect(hrefs(["student"])).not.toContain("/familia/reportes");
+  });
+
   it("todos ven Seguridad", () => {
     expect(hrefs(["student"])).toContain("/cuenta/seguridad");
   });

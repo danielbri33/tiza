@@ -27,6 +27,7 @@ const MESSAGES = {
     "Escribe una nota entre 1,0 y 7,0 (un decimal) y un comentario de hasta 2000 caracteres.",
   already_graded: "Esta tarea ya está calificada: ya no se puede cambiar la entrega.",
   file_required: "Sube el archivo de tu entrega.",
+  invalid_period: "Elige un mes que ya haya terminado.",
 } as const;
 
 export type TrackingErrorCode = keyof typeof MESSAGES;
