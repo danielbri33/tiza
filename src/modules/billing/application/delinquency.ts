@@ -169,7 +169,7 @@ export type RemindersResult = { organizationId: string; sent: number; alreadySen
  * Recordatorios de un espacio para hoy. Cada uno se guarda en
  * payment_reminders (UNIQUE alumno + tipo + vencimiento) junto con su evento
  * del outbox: si la tarea corre dos veces, el segundo intento choca y se salta.
- * El correo lo manda el publicador del outbox (Fase 8).
+ * El correo lo manda el procesador del outbox (reminder-emails.ts).
  */
 export async function sendRemindersForOrg(
   organizationId: string,
@@ -229,16 +229,40 @@ export async function runPaymentRemindersJob(
   return results;
 }
 
-const REMINDER_TITLES: Record<ReminderKind, string> = {
+export const REMINDER_TITLES: Record<ReminderKind, string> = {
   before_due: "Pago por vencer",
   due_today: "Hoy vence un pago",
   overdue_7: "Pago vencido",
 };
 
+type Person = { id: string; name: string; email: string };
+
 /**
- * Campanita del recordatorio de pago: al apoderado que paga (si no hay uno
- * marcado, a sus apoderados; si no tiene, al alumno). Va en la misma transacción que payment_reminders, así
- * que sale una sola vez.
+ * A quién va un recordatorio de pago: al apoderado que paga; si no hay uno
+ * marcado, a sus apoderados; si no tiene, al propio alumno.
+ */
+export async function reminderRecipients(
+  tx: Tx,
+  studentId: string,
+): Promise<{ studentName: string; people: Person[] } | null> {
+  const person = { select: { id: true, name: true, email: true } } as const;
+  const student = await tx.student.findUnique({
+    where: { id: studentId },
+    select: {
+      user: person,
+      guardians: { select: { isPayer: true, guardian: { select: { user: person } } } },
+    },
+  });
+  if (!student) return null;
+  const payers = student.guardians.filter((g) => g.isPayer).map((g) => g.guardian.user);
+  const guardians = student.guardians.map((g) => g.guardian.user);
+  const people = payers.length > 0 ? payers : guardians.length > 0 ? guardians : [student.user];
+  return { studentName: student.user.name, people };
+}
+
+/**
+ * Campanita del recordatorio de pago (mismos destinatarios que el correo). Va
+ * en la misma transacción que payment_reminders, así que sale una sola vez.
  */
 async function notifyPayer(
   tx: Tx,
@@ -246,27 +270,18 @@ async function notifyPayer(
   studentId: string,
   reminder: { kind: ReminderKind; dueOn: string; amount: number },
 ) {
-  const student = await tx.student.findUnique({
-    where: { id: studentId },
-    select: {
-      userId: true,
-      user: { select: { name: true } },
-      guardians: { select: { isPayer: true, guardian: { select: { userId: true } } } },
-    },
-  });
-  if (!student) return;
-  const payers = student.guardians.filter((g) => g.isPayer).map((g) => g.guardian.userId);
-  const guardians = student.guardians.map((g) => g.guardian.userId);
+  const recipients = await reminderRecipients(tx, studentId);
+  if (!recipients) return;
   const amount = formatCLP(reminder.amount);
   const due = formatDateCL(new Date(`${reminder.dueOn}T12:00:00Z`));
   await notify(tx, organizationId, {
-    userIds: payers.length > 0 ? payers : guardians.length > 0 ? guardians : [student.userId],
+    userIds: recipients.people.map((p) => p.id),
     kind: reminder.kind === "overdue_7" ? "overdue" : "payment_due",
     title: REMINDER_TITLES[reminder.kind],
     body:
       reminder.kind === "overdue_7"
-        ? `${student.user.name} tiene ${amount} vencidos desde el ${due}.`
-        : `${student.user.name}: ${amount}, vence el ${due}.`,
+        ? `${recipients.studentName} tiene ${amount} vencidos desde el ${due}.`
+        : `${recipients.studentName}: ${amount}, vence el ${due}.`,
     link: "/familia/pagos",
     dedupeKey: `payment-reminder:${studentId}:${reminder.kind}:${reminder.dueOn}`,
   });

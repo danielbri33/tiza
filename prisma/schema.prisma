@@ -1426,6 +1426,8 @@ model OutboxEvent {
   lastError      String?      @map("last_error")
   createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
   publishedAt    DateTime?    @map("published_at") @db.Timestamptz(3)
+  /// Cuándo se puede (re)intentar; mientras se procesa, es el fin del arriendo.
+  nextAttemptAt  DateTime     @default(now()) @map("next_attempt_at") @db.Timestamptz(3)
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 

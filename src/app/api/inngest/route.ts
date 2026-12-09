@@ -9,6 +9,7 @@ import { meetingLinksJob } from "@/modules/scheduling/infrastructure/meeting-lin
 import { payrollCloseJob } from "@/modules/payroll/infrastructure/payroll-close-job";
 import { missingSubmissionsJob } from "@/modules/tracking/infrastructure/missing-submissions-job";
 import { monthlyReportsJob } from "@/modules/tracking/infrastructure/monthly-reports-job";
+import { outboxJob } from "@/modules/notifications/infrastructure/outbox-job";
 
 /** Inngest llama a este endpoint para ejecutar las funciones (firmado en producción). */
 export const { GET, POST, PUT } = serve({
@@ -22,5 +23,6 @@ export const { GET, POST, PUT } = serve({
     meetingLinksJob,
     lessonRemindersJob,
     attendanceAlertsJob,
+    outboxJob,
   ],
 });
