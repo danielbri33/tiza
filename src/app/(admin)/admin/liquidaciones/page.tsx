@@ -143,7 +143,14 @@ async function Content({ searchParams }: Pick<PageProps<"/admin/liquidaciones">,
             <tbody>
               {overview.runs.map((r) => (
                 <tr key={r.id} className="border-b last:border-0">
-                  <td className="p-3">{r.teacherName}</td>
+                  <td className="p-3">
+                    <Link
+                      href={`/admin/liquidaciones/${r.id}`}
+                      className="font-medium underline-offset-4 hover:underline"
+                    >
+                      {r.teacherName}
+                    </Link>
+                  </td>
                   <td className="p-3">{STATUS_LABEL[r.status]}</td>
                   <td className="p-3 text-right">{r.lines}</td>
                   <td className="p-3 text-right">{r.gross === null ? "—" : formatCLP(r.gross)}</td>

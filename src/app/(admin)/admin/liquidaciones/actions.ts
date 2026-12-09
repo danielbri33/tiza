@@ -65,7 +65,8 @@ async function runStep(
     if (error instanceof PayrollError) return { status: "error", message: error.message };
     throw error;
   }
-  revalidatePath("/admin/liquidaciones");
+  revalidatePath("/admin/liquidaciones", "layout");
+  revalidatePath("/profe/liquidaciones", "layout");
   return { status: "ok", message: ok };
 }
 

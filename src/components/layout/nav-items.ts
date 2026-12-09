@@ -62,6 +62,7 @@ export function navSections(roles: readonly Role[]): NavSection[] {
         { href: "/profe", label: "Mis clases", icon: "classes" },
         { href: "/profe/calendario", label: "Calendario", icon: "calendar" },
         { href: "/profe/disponibilidad", label: "Disponibilidad", icon: "availability" },
+        { href: "/profe/liquidaciones", label: "Liquidaciones", icon: "payroll" },
       ],
     });
   }
