@@ -13,13 +13,16 @@ export type DiscountResult = { discount: number; net: number };
  * @param percentBp porcentaje en puntos base (10 000 = 100 %)
  */
 export function applyDiscount(amount: number, percentBp: number): DiscountResult {
-  // TODO(tú): implementar. Lo que debe hacer:
-  //  1. Validar amount (entero ≥ 0) y percentBp (entero, 0 a 10 000).
-  //     Si no → throw new RangeError(...).
-  //  2. discount = Math.floor(amount * percentBp / 10_000).
-  //  3. net = amount − discount (no lo calcules por separado: así nunca se
-  //     pierde ni se inventa un peso).
-  void amount;
-  void percentBp;
-  throw new Error("applyDiscount: pendiente de implementar");
+  const isCount = (n: number) => Number.isInteger(n) && n >= 0;
+  if (!isCount(amount)) {
+    throw new RangeError(`El monto debe ser un entero ≥ 0 (recibido: ${amount}).`);
+  }
+  if (!isCount(percentBp) || percentBp > 10_000) {
+    throw new RangeError(
+      `El descuento debe ser un entero entre 0 y 10.000 (recibido: ${percentBp}).`,
+    );
+  }
+  const discount = Math.floor((amount * percentBp) / 10_000);
+  // El neto se saca restando: descuento + neto siempre da el monto exacto.
+  return { discount, net: amount - discount };
 }
