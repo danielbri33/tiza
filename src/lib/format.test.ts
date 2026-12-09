@@ -7,6 +7,7 @@ import {
   formatTimeCL,
   formatWeekdayCL,
   localDateKey,
+  parseCLPInput,
 } from "./format";
 
 describe("formatCLP", () => {
@@ -46,5 +47,19 @@ describe("formatTimeCL / formatWeekdayCL / localDateKey", () => {
     expect(formatTimeCL(date)).toBe("23:30");
     expect(formatWeekdayCL(date)).toBe("lunes 14 de diciembre");
     expect(localDateKey(date)).toBe("2026-12-14");
+  });
+});
+
+describe("parseCLPInput", () => {
+  it("acepta montos con o sin puntos de miles y con signo $", () => {
+    expect(parseCLPInput("45000")).toBe(45000);
+    expect(parseCLPInput("45.000")).toBe(45000);
+    expect(parseCLPInput(" $ 1.250.000 ")).toBe(1250000);
+  });
+
+  it("rechaza decimales, puntos mal puestos, cero y texto", () => {
+    for (const text of ["45,5", "4.50", "45.00", "0", "", "abc", "-100", "1.2345"]) {
+      expect(parseCLPInput(text)).toBeNull();
+    }
   });
 });

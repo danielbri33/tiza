@@ -24,6 +24,10 @@ export type FamilyPaymentRow = {
   method: PaymentMethod;
   status: PaymentStatus;
   createdAt: Date;
+  /** Transferencia: día informado ("YYYY-MM-DD"). */
+  transferredOn: string | null;
+  /** Transferencia rechazada: el motivo. */
+  reviewNote: string | null;
 };
 
 export type FamilyAccount = {
@@ -101,6 +105,8 @@ export async function familyBilling(
             method: p.method,
             status: p.status,
             createdAt: p.createdAt,
+            transferredOn: p.transferredOn ? isoDate(p.transferredOn) : null,
+            reviewNote: p.reviewNote,
           })),
         });
       }

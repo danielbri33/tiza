@@ -4,9 +4,11 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { requireMember } from "@/lib/current-member";
+import { parseCLPInput } from "@/lib/format";
 import { BillingError } from "@/modules/billing/application/common";
 import { generateMonthlyCharges } from "@/modules/billing/application/monthly-charges";
 import { sellPackage } from "@/modules/billing/application/sales";
+import { reconcileTransfer, rejectTransfer } from "@/modules/billing/application/transfers";
 
 export type ChargeFormState =
   { status: "idle" } | { status: "ok"; message: string } | { status: "error"; message: string };
@@ -63,4 +65,54 @@ export async function sellPackageAction(
     if (error instanceof BillingError) return { status: "error", message: error.message };
     throw error;
   }
+}
+
+function afterTransferReview() {
+  revalidatePath("/admin/cobros");
+  revalidatePath("/familia/pagos");
+}
+
+/** La academia encontró la transferencia en el banco: registra el monto que llegó. */
+export async function reconcileTransferAction(
+  _prev: ChargeFormState,
+  formData: FormData,
+): Promise<ChargeFormState> {
+  const paymentId = z.uuid().safeParse(formData.get("paymentId"));
+  const amount = parseCLPInput(String(formData.get("receivedAmount") ?? ""));
+  if (!paymentId.success || amount === null) {
+    return { status: "error", message: "Escribe el monto recibido en pesos, sin decimales." };
+  }
+  const m = await requireMember(["owner", "admin"]);
+  try {
+    await reconcileTransfer(
+      { organizationId: m.organization.id, actor: m.actor },
+      { paymentId: paymentId.data, receivedAmount: amount },
+    );
+  } catch (error) {
+    if (error instanceof BillingError) return { status: "error", message: error.message };
+    throw error;
+  }
+  afterTransferReview();
+  return { status: "ok", message: "Transferencia conciliada." };
+}
+
+/** No apareció en el banco: se rechaza con un motivo que ve la familia. */
+export async function rejectTransferAction(
+  _prev: ChargeFormState,
+  formData: FormData,
+): Promise<ChargeFormState> {
+  const paymentId = z.uuid().safeParse(formData.get("paymentId"));
+  if (!paymentId.success) return { status: "error", message: "Transferencia inválida." };
+  const m = await requireMember(["owner", "admin"]);
+  try {
+    await rejectTransfer(
+      { organizationId: m.organization.id, actor: m.actor },
+      { paymentId: paymentId.data, reason: String(formData.get("reason") ?? "") },
+    );
+  } catch (error) {
+    if (error instanceof BillingError) return { status: "error", message: error.message };
+    throw error;
+  }
+  afterTransferReview();
+  return { status: "ok", message: "Transferencia rechazada." };
 }

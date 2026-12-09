@@ -14,6 +14,9 @@ const MESSAGES = {
   no_single_plan: "Este espacio no vende clases sueltas.",
   nothing_owed: "No hay nada pendiente por pagar.",
   payments_not_configured: "La academia todavía no activa los pagos en línea.",
+  already_reviewed: "Esa transferencia ya fue revisada.",
+  invalid_transfer: "Revisa el monto y la fecha de la transferencia.",
+  reason_required: "Escribe el motivo (al menos 5 letras).",
   hold_expired: "La retención del horario venció. Vuelve a elegirlo.",
 } as const;
 

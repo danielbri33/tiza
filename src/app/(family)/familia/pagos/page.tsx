@@ -5,10 +5,12 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 
 import { requireMember } from "@/lib/current-member";
-import { formatCLP, formatDateCL } from "@/lib/format";
+import { formatCLP, formatDateCL, localDateKey } from "@/lib/format";
 import { type FamilyAccount, familyBilling } from "@/modules/billing/application/statement";
+import { transferInstructions } from "@/modules/billing/application/transfers";
 
 import { PayBalanceForm } from "./pay-balance-form";
+import { ReportTransferForm } from "./report-transfer-form";
 
 export const metadata: Metadata = { title: "Pagos · Tiza" };
 
@@ -46,10 +48,10 @@ export default function FamilyPaymentsPage() {
 async function Content() {
   const { organization, actor } = await requireMember(["guardian", "student"]);
   await connection();
-  const { onlinePayments, accounts } = await familyBilling({
-    organizationId: organization.id,
-    actor,
-  });
+  const member = { organizationId: organization.id, actor };
+  const { onlinePayments, accounts } = await familyBilling(member);
+  const instructions = await transferInstructions(member);
+  const today = localDateKey(new Date());
 
   if (accounts.length === 0) {
     return <p className="text-muted-foreground">No hay cuentas para mostrar.</p>;
@@ -57,13 +59,29 @@ async function Content() {
   return (
     <>
       {accounts.map((account) => (
-        <Account key={account.studentId} account={account} onlinePayments={onlinePayments} />
+        <Account
+          key={account.studentId}
+          account={account}
+          onlinePayments={onlinePayments}
+          instructions={instructions}
+          today={today}
+        />
       ))}
     </>
   );
 }
 
-function Account({ account, onlinePayments }: { account: FamilyAccount; onlinePayments: boolean }) {
+function Account({
+  account,
+  onlinePayments,
+  instructions,
+  today,
+}: {
+  account: FamilyAccount;
+  onlinePayments: boolean;
+  instructions: string | null;
+  today: string;
+}) {
   const titleId = `account-${account.studentId}`;
   const { balance } = account;
   return (
@@ -92,6 +110,14 @@ function Account({ account, onlinePayments }: { account: FamilyAccount; onlinePa
             La academia todavía no activa los pagos en línea.
           </p>
         ))}
+
+      {account.canPay && (
+        <ReportTransferForm
+          studentId={account.studentId}
+          today={today}
+          instructions={instructions}
+        />
+      )}
 
       <div className="flex flex-col gap-2">
         <h3 className="font-medium">Últimos cargos</h3>
@@ -122,10 +148,12 @@ function Account({ account, onlinePayments }: { account: FamilyAccount; onlinePa
               <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 p-3">
                 <span>
                   <span className="block">
-                    {METHOD_LABEL[p.method] ?? p.method} · {formatDateCL(p.createdAt)}
+                    {METHOD_LABEL[p.method] ?? p.method} ·{" "}
+                    {p.transferredOn ? dueLabel(p.transferredOn) : formatDateCL(p.createdAt)}
                   </span>
                   <span className="text-muted-foreground">
                     {STATUS_LABEL[p.status] ?? p.status}
+                    {p.reviewNote && `: ${p.reviewNote}`}
                   </span>
                 </span>
                 <span className="font-medium">{formatCLP(p.amount)}</span>

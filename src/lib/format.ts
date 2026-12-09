@@ -48,3 +48,14 @@ export function formatWeekdayCL(date: Date): string {
 export function localDateKey(date: Date): string {
   return format(new TZDate(date, SANTIAGO), "yyyy-MM-dd");
 }
+
+/**
+ * Lee un monto en pesos escrito por una persona: "45000", "45.000" o "$ 45.000".
+ * Devuelve null si no es un entero positivo bien escrito (ej. "45,5" o "4.50").
+ */
+export function parseCLPInput(text: string): number | null {
+  const clean = text.trim().replace(/^\$\s*/, "");
+  if (!/^(\d+|\d{1,3}(\.\d{3})+)$/.test(clean)) return null;
+  const amount = Number(clean.replaceAll(".", ""));
+  return Number.isSafeInteger(amount) && amount > 0 ? amount : null;
+}

@@ -990,6 +990,10 @@ model Payment {
   /// Id del pago en Mercado Pago.
   externalId        String?       @unique @map("external_id")
   transferReference String?       @map("transfer_reference")
+  /// Transferencia: día en que la familia dice que transfirió.
+  transferredOn     DateTime?     @map("transferred_on") @db.Date
+  /// Transferencia rechazada: el motivo que ve la familia.
+  reviewNote        String?       @map("review_note")
   reconciledById    String?       @map("reconciled_by") @db.Uuid
   reconciledAt      DateTime?     @map("reconciled_at") @db.Timestamptz(3)
   journalEntryId    String?       @unique @map("journal_entry_id") @db.Uuid

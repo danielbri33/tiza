@@ -8,10 +8,12 @@ import { requireMember } from "@/lib/current-member";
 import { formatCLP } from "@/lib/format";
 import { currentPeriod, listPeriodCharges } from "@/modules/billing/application/monthly-charges";
 import { billingStudents, sellableProducts } from "@/modules/billing/application/sales";
+import { pendingTransfers } from "@/modules/billing/application/transfers";
 import { parsePeriod } from "@/modules/billing/domain/monthly-charge";
 
 import { ChargeMonthForm } from "./charge-month-form";
 import { SellPackageForm } from "./sell-package-form";
+import { TransferReview } from "./transfer-review";
 
 export const metadata: Metadata = { title: "Cobros · Tiza" };
 
@@ -49,9 +51,49 @@ async function Content() {
   const students = await billingStudents(member);
   const { packages } = await sellableProducts(member, []);
   const total = charges.reduce((sum, c) => sum + c.amount, 0);
+  const transfers = await pendingTransfers(member);
 
   return (
     <>
+      <section
+        aria-labelledby="transfers-title"
+        className="flex flex-col gap-4 rounded-lg border p-4"
+      >
+        <div>
+          <h2 id="transfers-title" className="font-medium">
+            Transferencias por conciliar
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            {transfers.length === 0
+              ? "No hay transferencias pendientes."
+              : "Búscalas en la cartola del banco. Al conciliar se registra el pago."}
+          </p>
+        </div>
+        {transfers.length > 0 && (
+          <ul className="flex flex-col divide-y rounded-md border">
+            {transfers.map((t) => (
+              <li key={t.id} className="flex flex-col gap-3 p-3 text-sm">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <span>
+                    <span className="block font-medium">{t.studentName}</span>
+                    <span className="text-muted-foreground">
+                      {t.payerName ? `Informó ${t.payerName} · ` : ""}
+                      Transferida el {dueLabel(t.transferredOn)}
+                      {t.reference && ` · ${t.reference}`}
+                    </span>
+                  </span>
+                  <span className="font-medium">{formatCLP(t.amount)}</span>
+                </div>
+                <TransferReview
+                  paymentId={t.id}
+                  reportedAmount={formatCLP(t.amount).replace("$", "")}
+                />
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
       <div className="flex flex-col gap-4 rounded-lg border p-4">
         <div>
           <h2 className="font-medium first-letter:uppercase">Plan mensual · {label}</h2>
