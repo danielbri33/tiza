@@ -21,6 +21,9 @@ const MESSAGES = {
     "La liquidación de ese mes ya salió de borrador. Carga la corrección como ajuste en el mes siguiente.",
   invalid_adjustment:
     "Escribe un monto distinto de 0, en pesos y sin decimales (máximo $10.000.000).",
+  not_objectable: "Solo puedes objetar una liquidación en revisión, aprobada o pagada.",
+  invalid_message: "Escribe entre 5 y 1000 caracteres.",
+  objection_closed: "Esa objeción ya está resuelta.",
   open_objections: "El profe tiene objeciones sin responder. Respóndelas antes de aprobar.",
 } as const;
 

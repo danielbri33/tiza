@@ -26,11 +26,21 @@ export type AdjustmentRow = {
   removable: boolean;
 };
 
+export type ObjectionRow = {
+  id: string;
+  teacherName: string;
+  message: string;
+  status: "open" | "answered" | "resolved";
+  response: string | null;
+  createdAt: Date;
+};
+
 export type PeriodOverview = {
   period: Period;
   /** Profes del espacio, para cargar ajustes. */
   teachers: { id: string; name: string }[];
   adjustments: AdjustmentRow[];
+  objections: ObjectionRow[];
   /** null si el período aún no se prepara. */
   status: "open" | "closed" | null;
   runs: PeriodRunRow[];
@@ -67,11 +77,13 @@ export async function payrollPeriodOverview(
                 include: { createdBy: { select: { name: true } } },
                 orderBy: { createdAt: "asc" },
               },
+              objections: { orderBy: { createdAt: "asc" } },
             },
           },
         },
       });
-      if (!row) return { period, status: null, teachers, adjustments: [], runs: [] };
+      if (!row)
+        return { period, status: null, teachers, adjustments: [], objections: [], runs: [] };
       const runs = row.runs
         .map((r) => ({
           id: r.id,
@@ -96,7 +108,19 @@ export async function payrollPeriodOverview(
           })),
         )
         .sort((a, b) => a.teacherName.localeCompare(b.teacherName, "es"));
-      return { period, status: row.status, teachers, adjustments, runs };
+      const objections = row.runs
+        .flatMap((r) =>
+          r.objections.map((o) => ({
+            id: o.id,
+            teacherName: r.teacher.displayName,
+            message: o.message,
+            status: o.status,
+            response: o.resolution,
+            createdAt: o.createdAt,
+          })),
+        )
+        .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+      return { period, status: row.status, teachers, adjustments, objections, runs };
     },
     client,
   );

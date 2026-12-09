@@ -14,6 +14,7 @@ import { currentPayrollPeriod, previousPeriod } from "@/modules/payroll/applicat
 import { payrollPeriodOverview, type RunStatus } from "@/modules/payroll/application/queries";
 
 import { Adjustments } from "./adjustments";
+import { Objections } from "./objections";
 import { PrepareForm } from "./prepare-form";
 import { RunActions } from "./run-actions";
 
@@ -177,6 +178,7 @@ async function Content({ searchParams }: Pick<PageProps<"/admin/liquidaciones">,
           </table>
         </div>
       )}
+      <Objections objections={overview.objections} />
       <Adjustments
         period={period}
         teachers={overview.teachers}

@@ -6,6 +6,7 @@ import { z } from "zod";
 import { requireMember } from "@/lib/current-member";
 import { parseCLPInput } from "@/lib/format";
 import { addAdjustment, removeAdjustment } from "@/modules/payroll/application/adjustments";
+import { answerObjection } from "@/modules/payroll/application/objections";
 import { PayrollError } from "@/modules/payroll/application/common";
 import { preparePayroll } from "@/modules/payroll/application/prepare";
 import {
@@ -144,4 +145,19 @@ export async function removeAdjustmentAction(
   const adjustmentId = runIdSchema.safeParse(formData.get("adjustmentId"));
   if (!adjustmentId.success) return { status: "error", message: "Ajuste inválido." };
   return runStep((m) => removeAdjustment(m, adjustmentId.data), "Ajuste quitado.");
+}
+
+/** Responder una objeción del profe; con resolve=1 queda resuelta. */
+export async function answerObjectionAction(
+  _prev: PayrollFormState,
+  formData: FormData,
+): Promise<PayrollFormState> {
+  const objectionId = runIdSchema.safeParse(formData.get("objectionId"));
+  if (!objectionId.success) return { status: "error", message: "Objeción inválida." };
+  const resolve = formData.get("resolve") === "1";
+  const response = String(formData.get("response") ?? "");
+  return runStep(
+    (m) => answerObjection(m, { objectionId: objectionId.data, response, resolve }),
+    resolve ? "Objeción resuelta." : "Respuesta enviada.",
+  );
 }
