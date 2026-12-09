@@ -1,3 +1,5 @@
+import { differenceInCalendarDays, parseISO } from "date-fns";
+
 /** Un cargo con vencimiento. `dueOn` es "YYYY-MM-DD" en hora de Chile. */
 export type AgingCharge = { amount: number; dueOn: string };
 
@@ -30,19 +32,38 @@ export function agingStatus(
   payments: readonly AgingPayment[],
   today: string,
 ): Aging {
-  // TODO(tú): implementar. Lo que debe hacer:
-  //  1. Sumar todo lo pagado: ese es el "pozo" para ir cubriendo cargos.
-  //  2. Ordenar una COPIA de los cargos por dueOn (más antiguo primero).
-  //     Ojo: sort() modifica el arreglo original; usa [...charges] o toSorted.
-  //  3. Recorrer los cargos: cada uno se come lo que pueda del pozo; lo que no
-  //     alcanza a cubrir queda impago (puede quedar un cargo pagado a medias).
-  //  4. Sin nada impago → paid_up.
-  //  5. Si algún impago tiene dueOn < today → overdue. Las fechas "YYYY-MM-DD"
-  //     se comparan bien como texto. Para los días de atraso, pista:
-  //     differenceInCalendarDays de date-fns con parseISO.
-  //  6. Si no → upcoming, con el total impago y el dueOn más cercano.
-  void charges;
-  void payments;
-  void today;
-  throw new Error("agingStatus: pendiente de implementar");
+  // 1. Todo lo abonado es un "pozo" que va cubriendo cargos.
+  let pool = payments.reduce((sum, p) => sum + p.amount, 0);
+
+  // 2 y 3. Del más antiguo al más nuevo (sobre una copia: no se toca el original),
+  // cada cargo se come lo que pueda del pozo; lo que no alcanza queda impago.
+  const unpaid: AgingCharge[] = [];
+  for (const charge of [...charges].sort((x, y) => x.dueOn.localeCompare(y.dueOn))) {
+    const covered = Math.min(pool, charge.amount);
+    pool -= covered;
+    if (charge.amount > covered)
+      unpaid.push({ amount: charge.amount - covered, dueOn: charge.dueOn });
+  }
+
+  // 4. Nada impago: al día.
+  if (unpaid.length === 0) return { status: "paid_up" };
+
+  // 5. Vence al terminar su día: con dueOn < today ya está vencido.
+  //    "YYYY-MM-DD" se compara bien como texto.
+  const overdue = unpaid.filter((c) => c.dueOn < today);
+  if (overdue.length > 0) {
+    return {
+      status: "overdue",
+      overdueAmount: overdue.reduce((sum, c) => sum + c.amount, 0),
+      // Desde el impago más antiguo (el primero, porque están ordenados).
+      daysOverdue: differenceInCalendarDays(parseISO(today), parseISO(overdue[0]!.dueOn)),
+    };
+  }
+
+  // 6. Debe, pero nada vencido todavía.
+  return {
+    status: "upcoming",
+    pendingAmount: unpaid.reduce((sum, c) => sum + c.amount, 0),
+    nextDueOn: unpaid[0]!.dueOn,
+  };
 }
