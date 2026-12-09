@@ -8,6 +8,7 @@ import {
   Clock,
   Ellipsis,
   House,
+  HandCoins,
   LayoutDashboard,
   type LucideIcon,
   Undo2,
@@ -39,6 +40,7 @@ const ICONS: Record<NavIcon, LucideIcon> = {
   home: House,
   security: ShieldCheck,
   refunds: Undo2,
+  delinquency: HandCoins,
 };
 
 /** Menú lateral (escritorio). */

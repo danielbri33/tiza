@@ -20,6 +20,7 @@ const MESSAGES = {
   refund_too_large: "El monto supera lo que queda por devolver de ese pago.",
   not_refundable: "Ese pago no se puede devolver.",
   refund_failed: "Mercado Pago no pudo hacer la devolución. Intenta de nuevo en unos minutos.",
+  invalid_block_days: "Escribe un número de días entre 1 y 365.",
   hold_expired: "La retención del horario venció. Vuelve a elegirlo.",
 } as const;
 

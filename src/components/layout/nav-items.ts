@@ -14,7 +14,8 @@ export type NavIcon =
   | "availability"
   | "home"
   | "security"
-  | "refunds";
+  | "refunds"
+  | "delinquency";
 
 export type NavItem = { href: string; label: string; icon: NavIcon };
 export type NavSection = { title: string; items: NavItem[] };
@@ -45,6 +46,7 @@ export function navSections(roles: readonly Role[]): NavSection[] {
         { href: "/admin/reservar", label: "Reservar", icon: "booking" },
         { href: "/admin/asistencia", label: "Asistencia", icon: "attendance" },
         { href: "/admin/cobros", label: "Cobros", icon: "billing" },
+        { href: "/admin/morosidad", label: "Morosidad", icon: "delinquency" },
         { href: "/admin/devoluciones", label: "Devoluciones", icon: "refunds" },
         { href: "/admin/grupos", label: "Grupos", icon: "groups" },
         { href: "/admin/invitaciones", label: "Invitaciones", icon: "invite" },

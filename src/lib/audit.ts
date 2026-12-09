@@ -16,6 +16,7 @@ export type AuditAction =
   | "payment.requestRefund"
   | "payment.rejectRefund"
   | "payment.credentials"
+  | "org.settings"
   | "payment.reconcile"
   | "payment.rejectTransfer"
   | "payroll.approve";

@@ -53,9 +53,13 @@ describe("Estado de cuenta de la familia", () => {
   });
 
   it("la apoderada ve solo a sus pupilos, con su saldo y sus cargos", async () => {
-    const result = await familyBilling(await as(guardian.user_id), { client: app });
+    const member = await as(guardian.user_id);
+    const result = await familyBilling(member, { client: app });
 
-    expect(result.accounts.map((a) => a.studentId).sort()).toEqual([...pupilIds].sort());
+    // Sus pupilos del seed (y los que otros tests le agregan), nunca uno ajeno.
+    const ids = result.accounts.map((a) => a.studentId);
+    expect(ids).toEqual(expect.arrayContaining(pupilIds));
+    expect([...ids].sort()).toEqual([...(member.actor.guardianStudentIds ?? [])].sort());
     for (const account of result.accounts) {
       expect(account.balance).toBe(await rawBalance(account.studentId));
       expect(account.canPay).toBe(true);

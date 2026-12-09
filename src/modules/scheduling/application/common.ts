@@ -28,6 +28,8 @@ const MESSAGES = {
   attendance_locked: "Pasó el plazo para marcar. Solo la academia puede corregir, con un motivo.",
   reason_required: "Para corregir una asistencia ya cerrada hay que indicar el motivo.",
   not_attendee: "Ese alumno no está en la clase.",
+  blocked_by_debt:
+    "Hay pagos vencidos hace más de lo que permite la academia. Ponte al día en Pagos para volver a reservar.",
 } as const;
 
 export type SchedulingErrorCode = keyof typeof MESSAGES;

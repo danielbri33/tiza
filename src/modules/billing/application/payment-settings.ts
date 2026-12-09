@@ -133,3 +133,56 @@ export async function loadGateway(
     liveMode: row.liveMode,
   };
 }
+
+// ── Bloqueo de reservas por deuda ───────────────────────────────────
+
+/** Días máximos que se aceptan (un año). */
+const MAX_BLOCK_DAYS = 365;
+
+/** Días de deuda vencida tras los que la familia no puede reservar; null = sin bloqueo. */
+export async function bookingBlockSetting(
+  member: BillingMember,
+  { client }: BillingOptions = {},
+): Promise<number | null> {
+  if (!can(member.actor, "org.edit")) throw new BillingError("forbidden");
+  const row = await runAs(
+    member,
+    (tx) => tx.orgSettings.findUnique({ where: { organizationId: member.organizationId } }),
+    client,
+  );
+  return row?.blockBookingOverdueDays ?? null;
+}
+
+/** La dueña activa (con N días) o desactiva (null) el bloqueo de reservas por deuda. */
+export async function saveBookingBlockSetting(
+  member: BillingMember,
+  days: number | null,
+  { client }: BillingOptions = {},
+): Promise<void> {
+  if (!can(member.actor, "org.edit")) throw new BillingError("forbidden");
+  if (days !== null && (!Number.isInteger(days) || days < 1 || days > MAX_BLOCK_DAYS)) {
+    throw new BillingError("invalid_block_days");
+  }
+  const organizationId = member.organizationId;
+  await runAs(
+    member,
+    async (tx) => {
+      const before = await tx.orgSettings.findUnique({ where: { organizationId } });
+      await tx.orgSettings.upsert({
+        where: { organizationId },
+        create: { organizationId, blockBookingOverdueDays: days },
+        update: { blockBookingOverdueDays: days },
+      });
+      await auditLog(tx, {
+        organizationId,
+        actorId: member.actor.userId,
+        action: "org.settings",
+        entity: "org_settings",
+        entityId: organizationId,
+        before: { block_booking_overdue_days: before?.blockBookingOverdueDays ?? null },
+        after: { block_booking_overdue_days: days },
+      });
+    },
+    client,
+  );
+}

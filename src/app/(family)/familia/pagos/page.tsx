@@ -96,7 +96,13 @@ function Account({
         <p className="text-sm text-muted-foreground">
           {balance > 0 ? "Saldo pendiente" : balance < 0 ? "Saldo a favor" : "Estás al día"}
         </p>
+        <AgingLine account={account} />
       </div>
+      {account.bookingBlocked && (
+        <p role="alert" className="rounded-md border border-destructive/40 p-3 text-sm">
+          Hay pagos vencidos: mientras no se paguen, no se pueden reservar clases nuevas.
+        </p>
+      )}
 
       {balance > 0 &&
         account.canPay &&
@@ -163,5 +169,24 @@ function Account({
         )}
       </div>
     </section>
+  );
+}
+
+/** Morosidad (SPEC): al día, por vencer o vencido con los días de atraso. */
+function AgingLine({ account }: { account: FamilyAccount }) {
+  const { aging } = account;
+  if (aging.status === "paid_up") return null;
+  if (aging.status === "upcoming") {
+    return (
+      <p className="text-sm">
+        Por vencer: {formatCLP(aging.pendingAmount)} el {dueLabel(aging.nextDueOn)}.
+      </p>
+    );
+  }
+  return (
+    <p className="text-sm font-medium text-destructive">
+      Vencido: {formatCLP(aging.overdueAmount)}, con {aging.daysOverdue}{" "}
+      {aging.daysOverdue === 1 ? "día" : "días"} de atraso.
+    </p>
   );
 }

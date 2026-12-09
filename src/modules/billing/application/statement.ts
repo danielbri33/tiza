@@ -1,7 +1,10 @@
 import type { PaymentMethod, PaymentStatus } from "@/generated/prisma/client";
+import { localDateKey } from "@/lib/format";
 import { can } from "@/modules/identity/domain/permissions";
 
+import type { Aging } from "../domain/aging";
 import { type BillingMember, type BillingOptions, runAs } from "./common";
+import { agingByStudent, debtBlock } from "./delinquency";
 import { studentBalance } from "./ledger";
 import { MERCADOPAGO } from "./payment-settings";
 
@@ -37,6 +40,10 @@ export type FamilyAccount = {
   balance: number;
   /** El apoderado (o el alumno adulto) puede pagar en línea. */
   canPay: boolean;
+  /** Al día, por vencer o vencido (SPEC, morosidad). */
+  aging: Aging;
+  /** La deuda vencida le impide reservar (si la academia activó el bloqueo). */
+  bookingBlocked: boolean;
   charges: FamilyChargeRow[];
   payments: FamilyPaymentRow[];
 };
@@ -53,7 +60,7 @@ export type FamilyBilling = {
  */
 export async function familyBilling(
   member: BillingMember,
-  { client }: BillingOptions = {},
+  { client, now = new Date() }: BillingOptions = {},
 ): Promise<FamilyBilling> {
   const { actor } = member;
   const ids = [...new Set([...(actor.guardianStudentIds ?? []), actor.studentId ?? ""])].filter(
@@ -78,6 +85,8 @@ export async function familyBilling(
       for (const s of students) {
         // Una transacción atiende una consulta a la vez: van en serie.
         const balance = await studentBalance(tx, s.id);
+        const [aging] = await agingByStudent(tx, localDateKey(now), [s.id]);
+        const block = await debtBlock(tx, member.organizationId, s.id, now);
         const charges = await tx.charge.findMany({
           where: { studentId: s.id },
           orderBy: [{ dueOn: "desc" }, { createdAt: "desc" }],
@@ -93,6 +102,8 @@ export async function familyBilling(
           name: s.user.name,
           balance,
           canPay: can(actor, "billing.pay", { studentId: s.id }),
+          aging: aging!.aging,
+          bookingBlocked: block.blocked,
           charges: charges.map((c) => ({
             id: c.id,
             description: c.description,

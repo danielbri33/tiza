@@ -10,7 +10,9 @@ import {
   handleMercadoPagoWebhook,
 } from "@/modules/billing/application/payments";
 import {
+  bookingBlockSetting,
   type PaymentOptions,
+  saveBookingBlockSetting,
   saveMercadoPagoCredentials,
 } from "@/modules/billing/application/payment-settings";
 import type {
@@ -154,9 +156,14 @@ describe("Clase suelta pagada en línea", () => {
       }),
     );
 
+  let originalBlock: number | null = null;
+
   beforeAll(async () => {
     ({ app } = await connectAndSeed());
     const owner = await as(ownerId);
+    // Otros archivos dejan deudas vencidas a la pupila: aquí no se prueba el bloqueo.
+    originalBlock = await bookingBlockSetting(owner, { client: app });
+    await saveBookingBlockSetting(owner, null, { client: app });
     await saveMercadoPagoCredentials(
       owner,
       { accessToken: "TEST-token-clase-suelta", webhookSecret: SECRET, liveMode: false },
@@ -173,6 +180,7 @@ describe("Clase suelta pagada en línea", () => {
   });
 
   afterAll(async () => {
+    await saveBookingBlockSetting(await as(ownerId), originalBlock, { client: app });
     await app.$disconnect();
   });
 

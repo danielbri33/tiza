@@ -5,7 +5,10 @@ import { z } from "zod";
 
 import { requireMember } from "@/lib/current-member";
 import { BillingError } from "@/modules/billing/application/common";
-import { saveMercadoPagoCredentials } from "@/modules/billing/application/payment-settings";
+import {
+  saveBookingBlockSetting,
+  saveMercadoPagoCredentials,
+} from "@/modules/billing/application/payment-settings";
 
 export type CredentialsFormState =
   { status: "idle" } | { status: "ok"; message: string } | { status: "error"; message: string };
@@ -44,4 +47,31 @@ export async function saveCredentialsAction(
     if (error instanceof BillingError) return { status: "error", message: error.message };
     throw error;
   }
+}
+
+/** Activa o desactiva el bloqueo de reservas por deuda vencida. */
+export async function saveBookingBlockAction(
+  _prev: CredentialsFormState,
+  formData: FormData,
+): Promise<CredentialsFormState> {
+  const enabled = formData.get("enabled") === "on";
+  const days = z.coerce.number().int().safeParse(formData.get("days"));
+  if (enabled && !days.success) {
+    return { status: "error", message: "Escribe un número de días entre 1 y 365." };
+  }
+  const m = await requireMember(["owner"]);
+  try {
+    await saveBookingBlockSetting(
+      { organizationId: m.organization.id, actor: m.actor },
+      enabled && days.success ? days.data : null,
+    );
+  } catch (error) {
+    if (error instanceof BillingError) return { status: "error", message: error.message };
+    throw error;
+  }
+  revalidatePath("/dueno/pagos");
+  return {
+    status: "ok",
+    message: enabled ? "Bloqueo de reservas guardado." : "Bloqueo de reservas desactivado.",
+  };
 }

@@ -426,6 +426,7 @@ model Organization {
   sheetRowLinks          SheetRowLink[]
   importJobs             ImportJob[]
   paymentCredentials     PaymentCredential[]
+  paymentReminders       PaymentReminder[]
 
   @@map("organizations")
 }
@@ -546,24 +547,25 @@ model Student {
   school         String?
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  organization   Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  user           User              @relation(fields: [userId], references: [id])
-  guardians      StudentGuardian[]
-  invitations    Invitation[]
-  discounts      StudentDiscount[]
-  consents       Consent[]
-  enrollments    Enrollment[]
-  packages       Package[]
-  attendances    LessonAttendee[]
-  makeups        Makeup[]
-  slotHolds      SlotHold[]
-  journalEntries JournalEntry[]
-  charges        Charge[]
-  payments       Payment[]
-  assignments    Assignment[]
-  submissions    Submission[]
-  materials      Material[]
-  monthlyReports MonthlyReport[]
+  organization     Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user             User              @relation(fields: [userId], references: [id])
+  guardians        StudentGuardian[]
+  invitations      Invitation[]
+  discounts        StudentDiscount[]
+  consents         Consent[]
+  enrollments      Enrollment[]
+  packages         Package[]
+  attendances      LessonAttendee[]
+  makeups          Makeup[]
+  slotHolds        SlotHold[]
+  journalEntries   JournalEntry[]
+  charges          Charge[]
+  payments         Payment[]
+  assignments      Assignment[]
+  submissions      Submission[]
+  materials        Material[]
+  monthlyReports   MonthlyReport[]
+  paymentReminders PaymentReminder[]
 
   @@unique([organizationId, userId])
   @@map("students")
@@ -1046,6 +1048,23 @@ model PaymentCredential {
 
   @@id([organizationId, provider])
   @@map("payment_credentials")
+}
+
+/// Recordatorio de pago ya avisado: uno por alumno, tipo y vencimiento (idempotencia de la tarea diaria).
+model PaymentReminder {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  studentId      String   @map("student_id") @db.Uuid
+  /// before_due (3 días antes) · due_today · overdue_7 (7 días después).
+  kind           String
+  dueOn          DateTime @map("due_on") @db.Date
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  student      Student      @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, kind, dueOn])
+  @@map("payment_reminders")
 }
 
 /// Reembolso: solo lo aprueba el dueño; se registra como asiento de reverso.

@@ -3,6 +3,7 @@ import { type Tx, withOrg } from "@/lib/db";
 import { localDateKey } from "@/lib/format";
 import { emitEvent } from "@/lib/outbox";
 import { isExclusionViolation } from "@/lib/pg-error";
+import { debtBlock } from "@/modules/billing/application/delinquency";
 import { recordSingleClassCharge } from "@/modules/billing/application/sales";
 import { can } from "@/modules/identity/domain/permissions";
 
@@ -156,6 +157,12 @@ export async function holdSlot(
     return await run(
       member,
       async (tx) => {
+        // Deuda vencida: la familia no reserva si la academia activó el bloqueo
+        // (la academia sí puede, por ejemplo para reagendar).
+        if (!can(member.actor, "billing.record")) {
+          const block = await debtBlock(tx, member.organizationId, input.studentId, now);
+          if (block.blocked) throw new SchedulingError("blocked_by_debt");
+        }
         // Las retenciones vencidas dejan de bloquear (la restricción solo mira las activas).
         await tx.slotHold.updateMany({
           where: { teacherId: input.teacherId, status: "active", expiresAt: { lte: now } },

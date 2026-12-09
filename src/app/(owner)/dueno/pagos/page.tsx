@@ -3,8 +3,12 @@ import { Suspense } from "react";
 
 import { requireMember } from "@/lib/current-member";
 import { formatDateTimeCL } from "@/lib/format";
-import { mercadoPagoSettings } from "@/modules/billing/application/payment-settings";
+import {
+  bookingBlockSetting,
+  mercadoPagoSettings,
+} from "@/modules/billing/application/payment-settings";
 
+import { BookingBlockForm } from "./booking-block-form";
 import { CredentialsForm } from "./credentials-form";
 
 export const metadata: Metadata = { title: "Pagos en línea · Tiza" };
@@ -28,7 +32,9 @@ export default function PaymentsSettingsPage() {
 
 async function Content() {
   const { organization, actor } = await requireMember(["owner"]);
-  const settings = await mercadoPagoSettings({ organizationId: organization.id, actor });
+  const member = { organizationId: organization.id, actor };
+  const settings = await mercadoPagoSettings(member);
+  const blockDays = await bookingBlockSetting(member);
   return (
     <>
       <div className="flex flex-col gap-2 rounded-lg border p-4 text-sm">
@@ -56,6 +62,7 @@ async function Content() {
         </p>
       </div>
       <CredentialsForm configured={settings.configured} />
+      <BookingBlockForm days={blockDays} />
     </>
   );
 }
