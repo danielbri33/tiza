@@ -12,11 +12,10 @@ import type { JournalLineInput } from "./journal";
  * @returns el saldo en CLP enteros
  */
 export function balanceOf(lines: readonly JournalLineInput[], account: string): number {
-  // TODO(tú): implementar. Lo que debe hacer:
-  //  1. Quedarse solo con las líneas cuya `account` es igual a `account`.
-  //  2. Sumar (debit − credit) de cada una, partiendo de 0.
-  //  Pista: filter + reduce, o un for...of con un acumulador.
-  void lines;
-  void account;
-  throw new Error("balanceOf: pendiente de implementar");
+  let total = 0;
+  for (const line of lines) {
+    if (line.account !== account) continue; // otra cuenta: no cuenta
+    total += line.debit - line.credit;
+  }
+  return total;
 }
