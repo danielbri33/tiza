@@ -13,14 +13,15 @@
  * @param remainingLessons clases que quedan desde que el alumno entra
  */
 export function prorate(price: number, lessonsInMonth: number, remainingLessons: number): number {
-  // TODO(tú): implementar. Lo que debe hacer:
-  //  1. Validar: los tres son enteros (Number.isInteger) y ≥ 0, y
-  //     remainingLessons ≤ lessonsInMonth. Si no → throw new RangeError(...).
-  //  2. Si lessonsInMonth es 0 → 0 (ojo: no dividas por cero).
-  //  3. Multiplica ANTES de dividir y redondea hacia abajo con Math.floor.
-  //     ¿Por qué multiplicar primero? Prueba a mano 85000 / 9 * 7.
-  void price;
-  void lessonsInMonth;
-  void remainingLessons;
-  throw new Error("prorate: pendiente de implementar");
+  const isCount = (n: number) => Number.isInteger(n) && n >= 0;
+  if (!isCount(price) || !isCount(lessonsInMonth) || !isCount(remainingLessons)) {
+    throw new RangeError("El precio y las clases deben ser enteros ≥ 0.");
+  }
+  if (remainingLessons > lessonsInMonth) {
+    throw new RangeError("No pueden quedar más clases que las del mes.");
+  }
+  if (lessonsInMonth === 0) return 0; // mes sin clases: no se cobra ni se divide por cero
+  // Multiplicar primero: 85000 * 7 / 9 es exacto hasta el redondeo final;
+  // 85000 / 9 * 7 arrastra decimales.
+  return Math.floor((price * remainingLessons) / lessonsInMonth);
 }
