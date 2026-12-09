@@ -16,8 +16,21 @@ export type PeriodRunRow = {
   net: number | null;
 };
 
+export type AdjustmentRow = {
+  id: string;
+  teacherName: string;
+  amount: number;
+  reason: string;
+  createdByName: string;
+  /** Solo se puede quitar mientras la liquidación es borrador. */
+  removable: boolean;
+};
+
 export type PeriodOverview = {
   period: Period;
+  /** Profes del espacio, para cargar ajustes. */
+  teachers: { id: string; name: string }[];
+  adjustments: AdjustmentRow[];
   /** null si el período aún no se prepara. */
   status: "open" | "closed" | null;
   runs: PeriodRunRow[];
@@ -38,6 +51,11 @@ export async function payrollPeriodOverview(
   return runAs(
     member,
     async (tx) => {
+      const teacherRows = await tx.teacher.findMany({
+        select: { id: true, displayName: true },
+        orderBy: { displayName: "asc" },
+      });
+      const teachers = teacherRows.map((t) => ({ id: t.id, name: t.displayName }));
       const row = await tx.payrollPeriod.findUnique({
         where: { organizationId_period: { organizationId: member.organizationId, period } },
         include: {
@@ -45,11 +63,15 @@ export async function payrollPeriodOverview(
             include: {
               teacher: { select: { displayName: true } },
               _count: { select: { lines: true } },
+              adjustments: {
+                include: { createdBy: { select: { name: true } } },
+                orderBy: { createdAt: "asc" },
+              },
             },
           },
         },
       });
-      if (!row) return { period, status: null, runs: [] };
+      if (!row) return { period, status: null, teachers, adjustments: [], runs: [] };
       const runs = row.runs
         .map((r) => ({
           id: r.id,
@@ -62,7 +84,19 @@ export async function payrollPeriodOverview(
           net: r.net,
         }))
         .sort((a, b) => a.teacherName.localeCompare(b.teacherName, "es"));
-      return { period, status: row.status, runs };
+      const adjustments = row.runs
+        .flatMap((r) =>
+          r.adjustments.map((a) => ({
+            id: a.id,
+            teacherName: r.teacher.displayName,
+            amount: a.amount,
+            reason: a.reason,
+            createdByName: a.createdBy.name,
+            removable: r.status === "draft",
+          })),
+        )
+        .sort((a, b) => a.teacherName.localeCompare(b.teacherName, "es"));
+      return { period, status: row.status, teachers, adjustments, runs };
     },
     client,
   );

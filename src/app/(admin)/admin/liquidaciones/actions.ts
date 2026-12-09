@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { requireMember } from "@/lib/current-member";
+import { parseCLPInput } from "@/lib/format";
+import { addAdjustment, removeAdjustment } from "@/modules/payroll/application/adjustments";
 import { PayrollError } from "@/modules/payroll/application/common";
 import { preparePayroll } from "@/modules/payroll/application/prepare";
 import {
@@ -106,4 +108,40 @@ export async function markPaidAction(
   const runId = runIdSchema.safeParse(formData.get("runId"));
   if (!runId.success) return { status: "error", message: "Liquidación inválida." };
   return runStep((m) => markPayrollPaid(m, runId.data), "Marcada como pagada.");
+}
+
+/** Agregar un ajuste (suma o descuento) con motivo a la liquidación de un profe. */
+export async function addAdjustmentAction(
+  _prev: PayrollFormState,
+  formData: FormData,
+): Promise<PayrollFormState> {
+  const teacherId = z.uuid().safeParse(formData.get("teacherId"));
+  const period = periodSchema.safeParse(formData.get("period"));
+  const sign = formData.get("sign") === "minus" ? -1 : 1;
+  const amount = parseCLPInput(String(formData.get("amount") ?? ""));
+  if (!teacherId.success) return { status: "error", message: "Elige un profe." };
+  if (!period.success) return { status: "error", message: "Elige un mes válido." };
+  if (amount === null) {
+    return { status: "error", message: "Escribe el monto en pesos, sin decimales." };
+  }
+  const reason = String(formData.get("reason") ?? "");
+  return runStep(
+    (m) =>
+      addAdjustment(m, {
+        teacherId: teacherId.data,
+        period: period.data,
+        amount: sign * amount,
+        reason,
+      }),
+    "Ajuste agregado y liquidación recalculada.",
+  );
+}
+
+export async function removeAdjustmentAction(
+  _prev: PayrollFormState,
+  formData: FormData,
+): Promise<PayrollFormState> {
+  const adjustmentId = runIdSchema.safeParse(formData.get("adjustmentId"));
+  if (!adjustmentId.success) return { status: "error", message: "Ajuste inválido." };
+  return runStep((m) => removeAdjustment(m, adjustmentId.data), "Ajuste quitado.");
 }

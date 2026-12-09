@@ -17,6 +17,10 @@ const MESSAGES = {
   wrong_status: "Esa liquidación ya cambió de estado. Recarga la página.",
   not_prepared: "Prepara la liquidación antes de enviarla a revisión.",
   reason_required: "Escribe el motivo (al menos 5 letras).",
+  run_locked:
+    "La liquidación de ese mes ya salió de borrador. Carga la corrección como ajuste en el mes siguiente.",
+  invalid_adjustment:
+    "Escribe un monto distinto de 0, en pesos y sin decimales (máximo $10.000.000).",
   open_objections: "El profe tiene objeciones sin responder. Respóndelas antes de aprobar.",
 } as const;
 

@@ -13,6 +13,7 @@ import { nextPeriod, parsePeriod } from "@/modules/billing/domain/monthly-charge
 import { currentPayrollPeriod, previousPeriod } from "@/modules/payroll/application/prepare";
 import { payrollPeriodOverview, type RunStatus } from "@/modules/payroll/application/queries";
 
+import { Adjustments } from "./adjustments";
 import { PrepareForm } from "./prepare-form";
 import { RunActions } from "./run-actions";
 
@@ -176,6 +177,11 @@ async function Content({ searchParams }: Pick<PageProps<"/admin/liquidaciones">,
           </table>
         </div>
       )}
+      <Adjustments
+        period={period}
+        teachers={overview.teachers}
+        adjustments={overview.adjustments}
+      />
     </>
   );
 }

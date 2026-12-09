@@ -39,7 +39,7 @@ export function periodRange(period: Period): { from: Date; to: Date } {
 }
 
 /** Tasa de retención del año del período, en puntos base. */
-async function withholdingBpFor(tx: Tx, period: Period): Promise<number> {
+export async function withholdingBpFor(tx: Tx, period: Period): Promise<number> {
   const { year } = parsePeriod(period);
   const rate = await tx.withholdingRate.findUnique({ where: { year } });
   if (!rate) throw new PayrollError("missing_rate");
@@ -47,7 +47,11 @@ async function withholdingBpFor(tx: Tx, period: Period): Promise<number> {
 }
 
 /** Id del período del espacio; lo crea si no existe (seguro en paralelo). */
-async function ensurePeriod(tx: Tx, organizationId: string, period: Period): Promise<string> {
+export async function ensurePeriod(
+  tx: Tx,
+  organizationId: string,
+  period: Period,
+): Promise<string> {
   await tx.$executeRaw`
     INSERT INTO payroll_periods (organization_id, period)
     VALUES (${organizationId}::uuid, ${period})
