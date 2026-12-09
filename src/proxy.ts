@@ -24,5 +24,6 @@ export const config = {
     "/admin/:path*",
     "/profe/:path*",
     "/familia/:path*",
+    "/notificaciones",
   ],
 };

@@ -1378,13 +1378,17 @@ model Notification {
   kind           String
   title          String
   body           String
+  /// Solo enlaces internos ("/profe/clases/…").
   link           String?
   readAt         DateTime? @map("read_at") @db.Timestamptz(3)
+  /// Evita duplicar una alerta (única por espacio + persona).
+  dedupeKey      String?   @map("dedupe_key")
   createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  @@unique([organizationId, userId, dedupeKey])
   @@index([userId, readAt])
   @@map("notifications")
 }

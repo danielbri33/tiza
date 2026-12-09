@@ -7,6 +7,11 @@ import { isDemoSession } from "@/lib/demo-session";
 import { ROLE_LABELS } from "@/modules/identity/domain/role-home";
 import type { Role } from "@/modules/identity/domain/permissions";
 
+import {
+  NotificationBell,
+  NotificationBellFallback,
+} from "@/components/notifications/notification-bell";
+
 import { BottomNav, SidebarNav } from "./app-nav";
 import { Logo } from "./logo";
 import { navSections } from "./nav-items";
@@ -37,7 +42,12 @@ async function GuardedShell({ roles, children }: { roles: readonly Role[]; child
       )}
       <div className="flex flex-1">
         <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col gap-6 overflow-y-auto border-r bg-sidebar p-4 text-sidebar-foreground md:flex">
-          <Logo href="/inicio" />
+          <div className="flex items-center justify-between gap-2">
+            <Logo href="/inicio" />
+            <Suspense fallback={<NotificationBellFallback />}>
+              <NotificationBell organizationId={organization.id} actor={actor} />
+            </Suspense>
+          </div>
           <OrgSwitcher name={organization.name} canSwitch={organizations.length > 1} />
           <SidebarNav sections={sections} />
           <div className="mt-auto flex flex-col gap-2 border-t pt-4">
@@ -56,6 +66,9 @@ async function GuardedShell({ roles, children }: { roles: readonly Role[]; child
               <span className="truncate text-xs text-muted-foreground">{organization.name}</span>
             </div>
             <div className="flex items-center gap-2">
+              <Suspense fallback={<NotificationBellFallback />}>
+                <NotificationBell organizationId={organization.id} actor={actor} />
+              </Suspense>
               {organizations.length > 1 && (
                 <Link href="/espacios" className="text-sm underline underline-offset-4">
                   Cambiar
