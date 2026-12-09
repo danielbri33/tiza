@@ -8,6 +8,7 @@ import { loadDemoSeed } from "../../prisma/seed/load-demo";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { createDbClient } from "@/lib/db";
 import { pgCode } from "@/lib/pg-error";
+import { type FileStorage, s3Storage } from "@/modules/files/infrastructure/storage";
 
 export { pgCode };
 
@@ -43,4 +44,12 @@ export async function expectPgError(fn: () => Promise<unknown>): Promise<string 
     return pgCode(error) ?? `sin código: ${String(error)}`;
   }
   throw new Error("Se esperaba un error de Postgres y no hubo ninguno");
+}
+
+/** Almacenamiento S3 de prueba (SeaweedFS del global-setup), con su bucket creado. */
+export async function testStorage(bucket = "tiza-test"): Promise<FileStorage> {
+  const config = inject("s3");
+  const storage = s3Storage({ ...config, region: "us-east-1", bucket });
+  await storage.ensureBucket();
+  return storage;
 }

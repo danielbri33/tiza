@@ -27,7 +27,7 @@ Estoy aprendiendo. Tú haces el andamiaje y yo escribo el corazón del negocio.
 - Textos de la UI en español de Chile.
 
 ## Comandos
-- `docker compose up -d` → Postgres local
+- `docker compose up -d` → Postgres y S3 local (SeaweedFS) · `pnpm storage:init` → bucket
 - `pnpm dev` · `pnpm test` · `pnpm test:int` · `pnpm test:e2e` · `pnpm lint` · `pnpm typecheck`
 - `pnpm db:migrate` · `pnpm db:seed` (carga `prisma/seed/seed-demo.json`)
 

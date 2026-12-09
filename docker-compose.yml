@@ -19,5 +19,21 @@ services:
       timeout: 3s
       retries: 10
 
+  # Archivos: SeaweedFS con API S3 (equivalente local de Cloudflare R2).
+  # Credenciales solo de desarrollo. El bucket se crea con `pnpm storage:init`.
+  s3:
+    image: chrislusf/seaweedfs:latest
+    container_name: tiza-s3
+    restart: unless-stopped
+    command: server -s3 -dir=/data
+    environment:
+      AWS_ACCESS_KEY_ID: tiza
+      AWS_SECRET_ACCESS_KEY: tiza-s3-local
+    ports:
+      - "${S3_PORT:-8333}:8333"
+    volumes:
+      - tiza-s3-data:/data
+
 volumes:
   tiza-db-data:
+  tiza-s3-data:

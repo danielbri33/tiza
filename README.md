@@ -14,9 +14,10 @@ Agenda, cobranza y liquidación de profesores para academias de reforzamiento y 
 ```bash
 pnpm install
 cp .env.example .env
-docker compose up -d     # Postgres 17 en el puerto 5433
+docker compose up -d     # Postgres 17 (puerto 5433) y S3 local (SeaweedFS, 8333)
 pnpm db:migrate         # tablas, RLS, restricciones y triggers
 pnpm db:seed            # datos de demo (Academia Cumbre)
+pnpm storage:init       # crea el bucket de archivos
 pnpm dev                 # http://localhost:3000
 ```
 

@@ -57,3 +57,22 @@ export function appUrl(): string {
     "",
   );
 }
+
+const s3EnvSchema = z.object({
+  S3_ENDPOINT: z.url().optional(),
+  S3_REGION: z.string().min(1).default("auto"),
+  S3_BUCKET: z.string().min(1),
+  S3_ACCESS_KEY_ID: z.string().min(1),
+  S3_SECRET_ACCESS_KEY: z.string().min(1),
+});
+
+export type S3Env = z.infer<typeof s3EnvSchema>;
+
+/** Almacenamiento de archivos (R2 en producción, SeaweedFS en local). */
+export function s3Env(): S3Env {
+  const parsed = s3EnvSchema.safeParse(process.env);
+  if (!parsed.success) {
+    throw new Error("Faltan las variables S3_* del almacenamiento de archivos (ver .env.example).");
+  }
+  return parsed.data;
+}
