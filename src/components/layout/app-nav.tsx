@@ -4,6 +4,7 @@ import {
   CalendarCheck,
   ChartColumn,
   FileText,
+  Sheet,
   Video,
   CalendarDays,
   CalendarPlus,
@@ -53,6 +54,7 @@ const ICONS: Record<NavIcon, LucideIcon> = {
   progress: ChartColumn,
   reports: FileText,
   online: Video,
+  integrations: Sheet,
 };
 
 /** Menú lateral (escritorio). */

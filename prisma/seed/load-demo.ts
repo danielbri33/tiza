@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { type Tx, withOrg } from "@/lib/db";
+import { parseSpreadsheetId } from "@/modules/integrations/domain/sheets";
 
 import { demoFilename, demoPdf } from "./demo-files";
 import type { DemoSeed } from "./demo-schema";
@@ -689,15 +690,18 @@ async function loadOrganization(tx: Tx, data: DemoSeed, orgId: string): Promise<
     })),
   });
 
+  // El seed trae una conexión de ejemplo sin planilla real ("CONFIGURAR_EN_.env"):
+  // solo se carga si apunta a una planilla de verdad. La conexión real se hace
+  // desde /admin/integraciones.
   const sheet = data.sheets_connection;
-  if (sheet.organization_id === orgId) {
+  if (sheet.organization_id === orgId && parseSpreadsheetId(sheet.spreadsheet_id)) {
     await tx.sheetConnection.create({
       data: {
         id: sheet.id,
         organizationId: orgId,
         spreadsheetId: sheet.spreadsheet_id,
         tabs: sheet.tabs,
-        status: sheet.status,
+        status: "syncing",
       },
     });
   }

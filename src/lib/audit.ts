@@ -23,7 +23,9 @@ export type AuditAction =
   | "payroll.returnToDraft"
   | "payroll.markPaid"
   | "payroll.adjust"
-  | "payroll.removeAdjustment";
+  | "payroll.removeAdjustment"
+  | "sheet.connect"
+  | "sheet.disconnect";
 
 const REQUIRES_REASON: ReadonlySet<AuditAction> = new Set([
   "membership.remove",

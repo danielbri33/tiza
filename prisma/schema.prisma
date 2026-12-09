@@ -1437,13 +1437,16 @@ model OutboxEvent {
 }
 
 model SheetConnection {
-  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  organizationId String   @unique @map("organization_id") @db.Uuid
-  spreadsheetId  String   @map("spreadsheet_id")
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String    @unique @map("organization_id") @db.Uuid
+  spreadsheetId  String    @map("spreadsheet_id")
   /// { "Alumnos": "bidirectional", "Clases": "read_only", ... }
   tabs           Json
+  /// syncing · active · error
   status         String
-  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  lastSyncedAt   DateTime? @map("last_synced_at") @db.Timestamptz(3)
+  lastError      String?   @map("last_error")
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
   organization Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   rowLinks     SheetRowLink[]
