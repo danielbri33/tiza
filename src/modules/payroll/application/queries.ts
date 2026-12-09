@@ -9,6 +9,8 @@ export type PeriodRunRow = {
   id: string;
   teacherId: string;
   teacherName: string;
+  teacherRut: string | null;
+  withholdingRateBp: number;
   status: RunStatus;
   lines: number;
   gross: number | null;
@@ -71,7 +73,7 @@ export async function payrollPeriodOverview(
         include: {
           runs: {
             include: {
-              teacher: { select: { displayName: true } },
+              teacher: { select: { displayName: true, user: { select: { rut: true } } } },
               _count: { select: { lines: true } },
               adjustments: {
                 include: { createdBy: { select: { name: true } } },
@@ -89,6 +91,8 @@ export async function payrollPeriodOverview(
           id: r.id,
           teacherId: r.teacherId,
           teacherName: r.teacher.displayName,
+          teacherRut: r.teacher.user.rut,
+          withholdingRateBp: r.withholdingRateBp,
           status: r.status,
           lines: r._count.lines,
           gross: r.gross,

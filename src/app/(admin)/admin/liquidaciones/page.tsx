@@ -1,6 +1,6 @@
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, FileDown } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
@@ -112,77 +112,89 @@ async function Content({ searchParams }: Pick<PageProps<"/admin/liquidaciones">,
       {overview.runs.length === 0 ? (
         <p className="text-sm text-muted-foreground">Todavía no hay liquidaciones de este mes.</p>
       ) : (
-        <div className="overflow-x-auto rounded-lg border">
-          <table className="w-full text-sm">
-            <caption className="sr-only">Liquidaciones de {monthLabel(period)}</caption>
-            <thead>
-              <tr className="border-b text-left">
-                <th scope="col" className="p-3 font-medium">
-                  Profe
-                </th>
-                <th scope="col" className="p-3 font-medium">
-                  Estado
-                </th>
-                <th scope="col" className="p-3 text-right font-medium">
-                  Clases
-                </th>
-                <th scope="col" className="p-3 text-right font-medium">
-                  Bruto
-                </th>
-                <th scope="col" className="p-3 text-right font-medium">
-                  Retención
-                </th>
-                <th scope="col" className="p-3 text-right font-medium">
-                  Líquido
-                </th>
-                <th scope="col" className="p-3 text-right font-medium">
-                  <span className="sr-only">Acciones</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {overview.runs.map((r) => (
-                <tr key={r.id} className="border-b last:border-0">
-                  <td className="p-3">
-                    <Link
-                      href={`/admin/liquidaciones/${r.id}`}
-                      className="font-medium underline-offset-4 hover:underline"
-                    >
-                      {r.teacherName}
-                    </Link>
-                  </td>
-                  <td className="p-3">{STATUS_LABEL[r.status]}</td>
-                  <td className="p-3 text-right">{r.lines}</td>
-                  <td className="p-3 text-right">{r.gross === null ? "—" : formatCLP(r.gross)}</td>
-                  <td className="p-3 text-right">
-                    {r.withholding === null ? "—" : formatCLP(r.withholding)}
-                  </td>
-                  <td className="p-3 text-right font-medium">
-                    {r.net === null ? "—" : formatCLP(r.net)}
-                  </td>
-                  <td className="p-3 text-right">
-                    <RunActions
-                      runId={r.id}
-                      status={r.status}
-                      teacherName={r.teacherName}
-                      isOwner={actor.roles.includes("owner")}
-                    />
-                  </td>
+        <div className="flex flex-col gap-3">
+          <a
+            href={`/api/liquidaciones/csv?mes=${period}`}
+            download
+            className="inline-flex w-fit items-center gap-2 rounded-md border px-3 py-2 text-sm font-medium hover:bg-muted"
+          >
+            <FileDown className="size-4" aria-hidden />
+            Descargar CSV del mes
+          </a>
+          <div className="overflow-x-auto rounded-lg border">
+            <table className="w-full text-sm">
+              <caption className="sr-only">Liquidaciones de {monthLabel(period)}</caption>
+              <thead>
+                <tr className="border-b text-left">
+                  <th scope="col" className="p-3 font-medium">
+                    Profe
+                  </th>
+                  <th scope="col" className="p-3 font-medium">
+                    Estado
+                  </th>
+                  <th scope="col" className="p-3 text-right font-medium">
+                    Clases
+                  </th>
+                  <th scope="col" className="p-3 text-right font-medium">
+                    Bruto
+                  </th>
+                  <th scope="col" className="p-3 text-right font-medium">
+                    Retención
+                  </th>
+                  <th scope="col" className="p-3 text-right font-medium">
+                    Líquido
+                  </th>
+                  <th scope="col" className="p-3 text-right font-medium">
+                    <span className="sr-only">Acciones</span>
+                  </th>
                 </tr>
-              ))}
-            </tbody>
-            <tfoot>
-              <tr className="border-t">
-                <th scope="row" colSpan={3} className="p-3 text-left font-medium">
-                  Total
-                </th>
-                <td className="p-3 text-right font-medium">{formatCLP(totals.gross)}</td>
-                <td className="p-3" />
-                <td className="p-3 text-right font-medium">{formatCLP(totals.net)}</td>
-                <td className="p-3" />
-              </tr>
-            </tfoot>
-          </table>
+              </thead>
+              <tbody>
+                {overview.runs.map((r) => (
+                  <tr key={r.id} className="border-b last:border-0">
+                    <td className="p-3">
+                      <Link
+                        href={`/admin/liquidaciones/${r.id}`}
+                        className="font-medium underline-offset-4 hover:underline"
+                      >
+                        {r.teacherName}
+                      </Link>
+                    </td>
+                    <td className="p-3">{STATUS_LABEL[r.status]}</td>
+                    <td className="p-3 text-right">{r.lines}</td>
+                    <td className="p-3 text-right">
+                      {r.gross === null ? "—" : formatCLP(r.gross)}
+                    </td>
+                    <td className="p-3 text-right">
+                      {r.withholding === null ? "—" : formatCLP(r.withholding)}
+                    </td>
+                    <td className="p-3 text-right font-medium">
+                      {r.net === null ? "—" : formatCLP(r.net)}
+                    </td>
+                    <td className="p-3 text-right">
+                      <RunActions
+                        runId={r.id}
+                        status={r.status}
+                        teacherName={r.teacherName}
+                        isOwner={actor.roles.includes("owner")}
+                      />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr className="border-t">
+                  <th scope="row" colSpan={3} className="p-3 text-left font-medium">
+                    Total
+                  </th>
+                  <td className="p-3 text-right font-medium">{formatCLP(totals.gross)}</td>
+                  <td className="p-3" />
+                  <td className="p-3 text-right font-medium">{formatCLP(totals.net)}</td>
+                  <td className="p-3" />
+                </tr>
+              </tfoot>
+            </table>
+          </div>
         </div>
       )}
       <Objections objections={overview.objections} />

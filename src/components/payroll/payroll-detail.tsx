@@ -1,3 +1,5 @@
+import { FileDown } from "lucide-react";
+
 import { formatCLP, formatDateCL, formatDateTimeCL, formatTimeCL } from "@/lib/format";
 import type { PayrollDetail } from "@/modules/payroll/application/queries";
 
@@ -19,6 +21,14 @@ export function PayrollDetailView({ detail }: { detail: PayrollDetail }) {
           {detail.approvedAt && ` · aprobada el ${formatDateCL(detail.approvedAt)}`}
           {detail.paidAt && ` · pagada el ${formatDateCL(detail.paidAt)}`}
         </p>
+        <a
+          href={`/api/liquidaciones/${detail.id}/pdf`}
+          download
+          className="mt-2 inline-flex w-fit items-center gap-2 rounded-md border px-3 py-2 text-sm font-medium hover:bg-muted"
+        >
+          <FileDown className="size-4" aria-hidden />
+          Descargar PDF
+        </a>
       </div>
 
       <dl className="grid gap-3 sm:grid-cols-3">
