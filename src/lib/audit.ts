@@ -20,7 +20,8 @@ export type AuditAction =
   | "payment.reconcile"
   | "payment.rejectTransfer"
   | "payroll.approve"
-  | "payroll.returnToDraft";
+  | "payroll.returnToDraft"
+  | "payroll.markPaid";
 
 const REQUIRES_REASON: ReadonlySet<AuditAction> = new Set([
   "membership.remove",

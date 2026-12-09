@@ -4,7 +4,7 @@ import { emitEvent } from "@/lib/outbox";
 import { postJournalEntry } from "@/modules/billing/application/ledger";
 import { can } from "@/modules/identity/domain/permissions";
 
-import { approvalLines } from "../domain/entries";
+import { approvalLines, paymentLines } from "../domain/entries";
 import { PayrollError, type PayrollMember, type PayrollOptions, runAs } from "./common";
 
 type LockedRun = {
@@ -146,6 +146,59 @@ export async function approvePayroll(
         teacher_id: run.teacher_id,
         period: run.period,
         ...totals,
+      });
+    },
+    client,
+  );
+}
+
+/**
+ * Solo la dueña: marca pagada una liquidación aprobada. En la misma
+ * transacción cancela la cuenta por pagar al profe contra el banco, deja
+ * auditoría y evento del outbox. El trigger solo permite cambiar estado y
+ * fecha de pago.
+ */
+export async function markPayrollPaid(
+  member: PayrollMember,
+  runId: string,
+  { client, now = new Date() }: PayrollOptions = {},
+): Promise<void> {
+  if (!can(member.actor, "payroll.markPaid")) throw new PayrollError("forbidden");
+  await runAs(
+    member,
+    async (tx) => {
+      const run = await lockRun(tx, runId);
+      if (run.status !== "approved") throw new PayrollError("wrong_status");
+      if (run.net === null) throw new PayrollError("not_prepared");
+
+      await tx.payrollRun.update({
+        where: { id: run.id },
+        data: { status: "paid", paidAt: now },
+      });
+      const lines = paymentLines(run.teacher_id, run.net);
+      if (lines.length > 0) {
+        await postJournalEntry(tx, {
+          organizationId: member.organizationId,
+          occurredAt: now,
+          description: `Pago liquidación ${run.period}`,
+          reference: { type: "payroll_payment", run_id: run.id, period: run.period },
+          lines,
+        });
+      }
+      await auditLog(tx, {
+        organizationId: member.organizationId,
+        actorId: member.actor.userId,
+        action: "payroll.markPaid",
+        entity: "payroll_run",
+        entityId: run.id,
+        before: { status: "approved" },
+        after: { status: "paid", net: run.net },
+      });
+      await emitEvent(tx, member.organizationId, "payroll.paid", {
+        run_id: run.id,
+        teacher_id: run.teacher_id,
+        period: run.period,
+        net: run.net,
       });
     },
     client,

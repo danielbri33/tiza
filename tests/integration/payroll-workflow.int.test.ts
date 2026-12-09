@@ -5,6 +5,7 @@ import { loadMember } from "@/modules/identity/application/membership";
 import { preparePayroll } from "@/modules/payroll/application/prepare";
 import {
   approvePayroll,
+  markPayrollPaid,
   returnToDraft,
   submitForReview,
 } from "@/modules/payroll/application/workflow";
@@ -209,5 +210,69 @@ describe("Flujo de una liquidación: revisión y aprobación", () => {
     const result = await preparePayroll(await as(adminId), PERIOD, { client: app, now: NOW });
     expect(result.prepared).toBe(0);
     expect(await statusOf()).toBe("approved");
+  });
+
+  describe("pago", () => {
+    const PAID_AT = new Date("2028-06-05T14:00:00Z");
+
+    it("el admin no la marca pagada: solo la dueña", async () => {
+      await expect(
+        markPayrollPaid(await as(adminId), runId, { client: app, now: PAID_AT }),
+      ).rejects.toMatchObject({ code: "forbidden" });
+    });
+
+    it("la dueña la marca pagada y se cancela la cuenta por pagar", async () => {
+      await markPayrollPaid(await as(ownerId), runId, { client: app, now: PAID_AT });
+
+      const run = await admin.payrollRun.findUniqueOrThrow({ where: { id: runId } });
+      expect(run).toMatchObject({ status: "paid", paidAt: PAID_AT, gross: 42000, net: 34860 });
+
+      const payment = await admin.journalEntry.findFirstOrThrow({
+        where: {
+          reference: { path: ["type"], equals: "payroll_payment" },
+          AND: [{ reference: { path: ["run_id"], equals: runId } }],
+        },
+        include: { lines: { orderBy: { lineNo: "asc" } } },
+      });
+      expect(payment.lines.map((l) => [l.account, l.debit, l.credit])).toEqual([
+        [`payable:teacher:${diego.id}`, 34860, 0],
+        ["cash:bank", 0, 34860],
+      ]);
+
+      // Lo que se le debía a Diego por esta liquidación quedó en 0.
+      const payable = await admin.journalLine.findMany({
+        where: {
+          account: `payable:teacher:${diego.id}`,
+          entry: { reference: { path: ["run_id"], equals: runId } },
+        },
+      });
+      expect(payable.reduce((sum, l) => sum + l.debit - l.credit, 0)).toBe(0);
+
+      expect(
+        await admin.auditLog.count({ where: { action: "payroll.markPaid", entityId: runId } }),
+      ).toBe(1);
+      expect(
+        await admin.outboxEvent.count({
+          where: { type: "payroll.paid", payload: { path: ["run_id"], equals: runId } },
+        }),
+      ).toBe(1);
+    });
+
+    it("marcarla pagada de nuevo falla y no duplica el pago", async () => {
+      await expect(
+        markPayrollPaid(await as(ownerId), runId, { client: app, now: PAID_AT }),
+      ).rejects.toMatchObject({ code: "wrong_status" });
+      expect(
+        await admin.journalEntry.count({
+          where: { reference: { path: ["run_id"], equals: runId } },
+        }),
+      ).toBe(2);
+    });
+
+    it("pagada sigue inmutable", async () => {
+      await expect(
+        app.payrollRun.update({ where: { id: runId }, data: { status: "approved" } }),
+      ).rejects.toThrow();
+    });
   });
 });

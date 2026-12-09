@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 
 import {
   approvePayrollAction,
+  markPaidAction,
   type PayrollFormState,
   returnToDraftAction,
   submitForReviewAction,
@@ -131,6 +132,18 @@ export function RunActions({
           <span className="text-sm text-muted-foreground">Espera aprobación de la dueña</span>
         )}
       </div>
+    );
+  }
+  if (status === "approved" && isOwner) {
+    return (
+      <StepButton
+        action={markPaidAction}
+        runId={runId}
+        label="Marcar pagada"
+        pendingLabel="Guardando…"
+        teacherName={teacherName}
+        variant="default"
+      />
     );
   }
   return null;

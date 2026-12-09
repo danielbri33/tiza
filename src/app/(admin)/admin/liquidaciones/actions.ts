@@ -8,6 +8,7 @@ import { PayrollError } from "@/modules/payroll/application/common";
 import { preparePayroll } from "@/modules/payroll/application/prepare";
 import {
   approvePayroll,
+  markPayrollPaid,
   returnToDraft,
   submitForReview,
 } from "@/modules/payroll/application/workflow";
@@ -96,4 +97,13 @@ export async function approvePayrollAction(
   const runId = runIdSchema.safeParse(formData.get("runId"));
   if (!runId.success) return { status: "error", message: "Liquidación inválida." };
   return runStep((m) => approvePayroll(m, runId.data), "Aprobada.");
+}
+
+export async function markPaidAction(
+  _prev: PayrollFormState,
+  formData: FormData,
+): Promise<PayrollFormState> {
+  const runId = runIdSchema.safeParse(formData.get("runId"));
+  if (!runId.success) return { status: "error", message: "Liquidación inválida." };
+  return runStep((m) => markPayrollPaid(m, runId.data), "Marcada como pagada.");
 }
