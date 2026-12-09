@@ -34,6 +34,23 @@ export function googleEnabled(): boolean {
   return Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
 }
 
+const emailEnvSchema = z.object({
+  RESEND_API_KEY: z.string().min(1).optional(),
+  EMAIL_FROM: z.string().min(3).default("Tiza <onboarding@resend.dev>"),
+});
+
+/**
+ * Correo: con RESEND_API_KEY se envía con Resend; sin ella, a la terminal.
+ * Lee process.env cada vez (barato) para que los tests puedan cambiarlo.
+ */
+export function emailEnv(): { apiKey?: string; from: string } {
+  const env = emailEnvSchema.parse({
+    RESEND_API_KEY: process.env.RESEND_API_KEY || undefined,
+    EMAIL_FROM: process.env.EMAIL_FROM || undefined,
+  });
+  return { apiKey: env.RESEND_API_KEY, from: env.EMAIL_FROM };
+}
+
 /** ¿Están activos los botones "Entrar como..." de la demo? */
 export function demoMode(): boolean {
   return process.env.DEMO_MODE === "true";

@@ -428,6 +428,7 @@ model Organization {
   importJobs             ImportJob[]
   paymentCredentials     PaymentCredential[]
   paymentReminders       PaymentReminder[]
+  emailDeliveries        EmailDelivery[]
 
   @@map("organizations")
 }
@@ -1343,6 +1344,28 @@ model MonthlyReport {
 }
 
 // ─────────────────────────── Plataforma ───────────────────────────
+
+/// Correo enviado (o en curso): uno por espacio + dedupe_key, para que una
+/// tarea repetida no mande dos veces lo mismo. sending · sent · failed.
+model EmailDelivery {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  dedupeKey      String    @map("dedupe_key")
+  toEmail        String    @map("to_email")
+  subject        String
+  status         String    @default("sending")
+  attempts       Int       @default(1)
+  lastError      String?   @map("last_error")
+  lastAttemptAt  DateTime  @default(now()) @map("last_attempt_at") @db.Timestamptz(3)
+  sentAt         DateTime? @map("sent_at") @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, dedupeKey])
+  @@index([status])
+  @@map("email_deliveries")
+}
 
 model Notification {
   id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
