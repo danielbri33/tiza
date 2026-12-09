@@ -15808,7 +15808,7 @@
    "minutes": 60,
    "hourly_rate": 13000,
    "amount": 13000,
-   "rule": "lesson_completed"
+   "rule": "student_no_show"
   },
   {
    "id": "f49b747f-69ac-5ba9-9188-f9dbc23c7e0c",
