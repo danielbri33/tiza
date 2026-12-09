@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { PrismaClient } from "@/generated/prisma/client";
@@ -19,35 +21,17 @@ const adminId = cumbre.find(
 const diego = seed.teachers.find((t) => t.id.startsWith("1558db6b"))!;
 const valentina = seed.teachers.find((t) => t.id.startsWith("5082ec35"))!;
 const diegoGroup = seed.groups.find((g) => g.teacher_id === diego.id)!;
-const enrolled = new Set(
-  seed.enrollments
-    .filter((e) => e.group_id === diegoGroup.id && e.status !== "ended")
-    .map((e) => e.student_id),
-);
-const studentUsers = new Set(cumbre.filter((m) => m.role === "student").map((m) => m.user_id));
-const guardianOf = (studentId: string) => {
-  const link = seed.student_guardians.find((sg) => sg.student_id === studentId);
-  return link && seed.guardians.find((g) => g.id === link.guardian_id)!.user_id;
-};
-const alumno = seed.students.find(
-  (s) => enrolled.has(s.id) && studentUsers.has(s.user_id) && guardianOf(s.id),
-)!;
-const guardianId = guardianOf(alumno.id)!;
-const otherGuardianId = seed.student_guardians
-  .map((sg) => guardianOf(sg.student_id)!)
-  .find(
-    (g) =>
-      g &&
-      g !== guardianId &&
-      !seed.student_guardians.some(
-        (sg) => sg.student_id === alumno.id && guardianOf(sg.student_id) === g,
-      ),
-  )!;
+const cumbreGuardians = seed.guardians.filter((g) => g.organization_id === CUMBRE);
+// La apoderada del alumno de este test y otra que no tiene nada que ver con él.
+const guardian = cumbreGuardians[0]!;
+const guardianId = guardian.user_id;
+const otherGuardianId = cumbreGuardians[1]!.user_id;
 
 // Diciembre de 2028 y enero de 2029: ningún otro archivo usa esos meses.
 const NOW = new Date("2029-01-20T15:00:00Z");
 
 describe("Progreso del alumno", () => {
+  let alumno: { id: string; user_id: string };
   let app: PrismaClient;
   let admin: PrismaClient;
   const as = async (userId: string): Promise<TrackingMember> => ({
@@ -59,6 +43,27 @@ describe("Progreso del alumno", () => {
 
   beforeAll(async () => {
     ({ app, admin } = await connectAndSeed());
+
+    // Un alumno propio de este archivo: otros tests crean clases con alumnos del
+    // seed (por ejemplo, con Valentina) y cambiarían quién es "su profe".
+    const user = await admin.user.create({
+      data: { name: "Alumno progreso", email: `${randomUUID()}@test.cl` },
+    });
+    await admin.membership.create({
+      data: { organizationId: CUMBRE, userId: user.id, role: "student" },
+    });
+    const student = await admin.student.create({
+      data: { organizationId: CUMBRE, userId: user.id, isMinor: true },
+    });
+    await admin.studentGuardian.create({
+      data: {
+        organizationId: CUMBRE,
+        studentId: student.id,
+        guardianId: guardian.id,
+        relationship: "madre",
+      },
+    });
+    alumno = { id: student.id, user_id: user.id };
 
     const lesson = async (
       iso: string,
