@@ -1245,6 +1245,9 @@ model Assignment {
   attachment   File?        @relation("AssignmentAttachment", fields: [attachmentFileId], references: [id])
   submissions  Submission[]
 
+  @@index([groupId])
+  @@index([studentId])
+  @@index([teacherId])
   @@map("assignments")
 }
 
@@ -1268,6 +1271,7 @@ model Submission {
   gradedBy     User?        @relation(fields: [gradedById], references: [id])
 
   @@id([assignmentId, studentId])
+  @@index([studentId])
   @@map("submissions")
 }
 

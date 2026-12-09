@@ -6,6 +6,7 @@ import { defaultStorage, type FileStorage } from "@/modules/files/infrastructure
 import type { Actor } from "@/modules/identity/domain/permissions";
 
 import {
+  assertFileFree,
   familyStudentIds,
   isOwnerOrAdmin,
   runAs,
@@ -147,24 +148,7 @@ export async function publishMaterial(
       if (!audience || !canView(actor, audience)) throw new TrackingError("not_found");
       if (!canPublish(actor, audience)) throw new TrackingError("forbidden");
 
-      if (data.kind === "file") {
-        const file = await tx.file.findUnique({
-          where: { id: data.fileId },
-          select: {
-            uploadedById: true,
-            material: { select: { id: true } },
-            assignments: { select: { id: true }, take: 1 },
-            submissions: { select: { studentId: true }, take: 1 },
-          },
-        });
-        const free =
-          file !== null &&
-          file.uploadedById === actor.userId &&
-          file.material === null &&
-          file.assignments.length === 0 &&
-          file.submissions.length === 0;
-        if (!free) throw new TrackingError("file_unavailable");
-      }
+      if (data.kind === "file") await assertFileFree(tx, actor, data.fileId);
 
       const material = await tx.material.create({
         data: {

@@ -6,6 +6,7 @@ import type { PrismaClient } from "@/generated/prisma/client";
 import { type Tx, withOrg } from "@/lib/db";
 import { emitEvent } from "@/lib/outbox";
 import type { Actor } from "@/modules/identity/domain/permissions";
+import { canReadAssignmentFile } from "@/modules/tracking/application/assignments";
 import { canReadMaterialFile } from "@/modules/tracking/application/materials";
 
 import { checkUpload, parseStorageKey, storageKeyFor, type UploadProblem } from "../domain/upload";
@@ -171,8 +172,8 @@ export async function confirmUpload(
 
 /**
  * URL firmada (10 min) para descargar un archivo con su nombre original.
- * Lo descargan quien lo subió, la dueña, el admin y quien ve el material del
- * que es parte (las tareas y entregas suman sus reglas en el paso siguiente).
+ * Lo descargan quien lo subió, la dueña, el admin y quien ve el material, la
+ * tarea (adjunto) o la entrega de la que es parte.
  * A quien no puede verlo se le responde "no encontrado" (no se revela que existe).
  */
 export async function fileDownloadUrl(
@@ -194,7 +195,8 @@ export async function fileDownloadUrl(
         row.uploadedById === actor.userId ||
         actor.roles.includes("owner") ||
         actor.roles.includes("admin") ||
-        (await canReadMaterialFile(tx, actor, fileId));
+        (await canReadMaterialFile(tx, actor, fileId)) ||
+        (await canReadAssignmentFile(tx, actor, fileId));
       return allowed ? row : null;
     },
     options.client,

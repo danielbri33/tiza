@@ -5,6 +5,7 @@ import {
   CalendarDays,
   CalendarPlus,
   ClipboardCheck,
+  ClipboardList,
   Clock,
   Ellipsis,
   House,
@@ -45,6 +46,7 @@ const ICONS: Record<NavIcon, LucideIcon> = {
   delinquency: HandCoins,
   payroll: ReceiptText,
   materials: FolderOpen,
+  assignments: ClipboardList,
 };
 
 /** Menú lateral (escritorio). */

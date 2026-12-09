@@ -24,10 +24,13 @@ export function FileUpload({
   name = "fileId",
   label = "Archivo (opcional)",
   onUploaded,
+  onUploading,
 }: {
   name?: string;
   label?: string;
   onUploaded?: (file: UploadedFile | null) => void;
+  /** true mientras sube (para no enviar el formulario a medias). */
+  onUploading?: (uploading: boolean) => void;
 }) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
@@ -45,6 +48,7 @@ export function FileUpload({
       return;
     }
     setState({ status: "uploading", filename: file.name });
+    onUploading?.(true);
     try {
       const ticket = await requestUploadAction({
         filename: file.name,
@@ -73,6 +77,8 @@ export function FileUpload({
         status: "error",
         message: "No se pudo subir el archivo. Revisa tu conexión e inténtalo de nuevo.",
       });
+    } finally {
+      onUploading?.(false);
     }
   }
 

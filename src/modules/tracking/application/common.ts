@@ -21,6 +21,12 @@ const MESSAGES = {
   invalid_material:
     "Escribe un título (2 a 120 caracteres) y sube un archivo o pega un enlace que empiece con https://.",
   file_unavailable: "Ese archivo ya no está disponible: súbelo de nuevo.",
+  invalid_assignment:
+    "Escribe un título (2 a 120 caracteres), instrucciones de hasta 4000 y una fecha de entrega desde hoy.",
+  invalid_grade:
+    "Escribe una nota entre 1,0 y 7,0 (un decimal) y un comentario de hasta 2000 caracteres.",
+  already_graded: "Esta tarea ya está calificada: ya no se puede cambiar la entrega.",
+  file_required: "Sube el archivo de tu entrega.",
 } as const;
 
 export type TrackingErrorCode = keyof typeof MESSAGES;
@@ -44,4 +50,27 @@ export function runAs<T>(
 /** Alumnos que mira una familia: pupilos del apoderado y/o el propio alumno. */
 export function familyStudentIds(actor: Actor): string[] {
   return [...(actor.guardianStudentIds ?? []), ...(actor.studentId ? [actor.studentId] : [])];
+}
+
+/**
+ * El archivo lo subió esta persona y no está usado en ningún material, tarea
+ * ni entrega. Si no, `file_unavailable`.
+ */
+export async function assertFileFree(tx: Tx, actor: Actor, fileId: string): Promise<void> {
+  const file = await tx.file.findUnique({
+    where: { id: fileId },
+    select: {
+      uploadedById: true,
+      material: { select: { id: true } },
+      assignments: { select: { id: true }, take: 1 },
+      submissions: { select: { studentId: true }, take: 1 },
+    },
+  });
+  const free =
+    file !== null &&
+    file.uploadedById === actor.userId &&
+    file.material === null &&
+    file.assignments.length === 0 &&
+    file.submissions.length === 0;
+  if (!free) throw new TrackingError("file_unavailable");
 }
