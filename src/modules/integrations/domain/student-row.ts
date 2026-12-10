@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 /**
  * Una fila de la pestaña **Alumnos** de Google Sheets (y del Excel de
  * importación), que la academia edita a mano. Sección 8 de la SPEC.
@@ -54,6 +56,88 @@ export type StudentRowError = { column: StudentColumn; message: string };
 export type StudentRowResult =
   { ok: true; data: CleanStudentRow } | { ok: false; errors: StudentRowError[] };
 
+/** Texto limpio de una celda, o null si está vacía (una casilla no es texto). */
+function cell(value: RawStudentRow[string]): string | null {
+  if (value === null || value === undefined || typeof value === "boolean") return null;
+  return String(value).replace(/\s+/g, " ").trim() || null;
+}
+
+const emailCell = (value: RawStudentRow[string]) => cell(value)?.toLowerCase() ?? null;
+
+/** "Sí" / "Si" / "No" o una casilla → booleano; cualquier otra cosa → null. */
+function yesNo(value: RawStudentRow[string]): boolean | null {
+  if (typeof value === "boolean") return value;
+  const text = cell(value)?.toLowerCase();
+  if (text === "sí" || text === "si") return true;
+  return text === "no" ? false : null;
+}
+
+/** Limpia las celdas, sin validar todavía. */
+const cleanCells = (row: RawStudentRow) => ({
+  ID: cell(row["ID"]),
+  Nombre: cell(row["Nombre"]),
+  Correo: emailCell(row["Correo"]),
+  "Menor de edad": yesNo(row["Menor de edad"]),
+  "Correo apoderado": emailCell(row["Correo apoderado"]),
+  Nivel: cell(row["Nivel"]),
+  Colegio: cell(row["Colegio"]),
+});
+
+type Cells = ReturnType<typeof cleanCells>;
+
+const tooLong = (what: string, max: number) => ({
+  error: `El ${what} es muy largo (máximo ${max} caracteres).`,
+});
+
+/** Reglas de cada columna por sí sola. */
+const columnsSchema = z.object({
+  ID: z.uuid({ error: "El ID no es válido. No edites esta columna: la llena Tiza." }).nullable(),
+  Nombre: z
+    .string({ error: "Falta el nombre." })
+    .max(STUDENT_ROW_LIMITS.name, tooLong("nombre", STUDENT_ROW_LIMITS.name)),
+  Correo: z.email({ error: "El correo no es válido." }).nullable(),
+  "Menor de edad": z.boolean({ error: "Escribe Sí o No." }),
+  "Correo apoderado": z.email({ error: "El correo del apoderado no es válido." }).nullable(),
+  Nivel: z
+    .string()
+    .max(STUDENT_ROW_LIMITS.level, tooLong("nivel", STUDENT_ROW_LIMITS.level))
+    .nullable(),
+  Colegio: z
+    .string()
+    .max(STUDENT_ROW_LIMITS.school, tooLong("colegio", STUDENT_ROW_LIMITS.school))
+    .nullable(),
+} satisfies Record<StudentColumn, z.ZodType>);
+
+/**
+ * Reglas que dependen de otra columna. Van fuera del esquema porque Zod se
+ * salta el superRefine cuando un campo falla por tipo (p. ej. sin nombre), y
+ * la academia debe ver todos los errores de una vez.
+ */
+function crossColumnErrors(cells: Cells): StudentRowError[] {
+  const errors: StudentRowError[] = [];
+  const isMinor = cells["Menor de edad"]; // null = no se sabe: no se exige ningún correo
+  const guardianEmail = cells["Correo apoderado"];
+  if (isMinor === false && cells.Correo === null) {
+    errors.push({
+      column: "Correo",
+      message: "Falta el correo (es obligatorio para mayores de edad).",
+    });
+  }
+  if (isMinor === true && guardianEmail === null) {
+    errors.push({
+      column: "Correo apoderado",
+      message: "Falta el correo del apoderado (es obligatorio para menores de edad).",
+    });
+  }
+  if (guardianEmail !== null && guardianEmail === cells.Correo) {
+    errors.push({
+      column: "Correo apoderado",
+      message: "El correo del apoderado debe ser distinto al del alumno.",
+    });
+  }
+  return errors;
+}
+
 /**
  * Valida y limpia una fila de la pestaña Alumnos.
  *
@@ -76,19 +160,30 @@ export type StudentRowResult =
  * - Las columnas que no están en STUDENT_COLUMNS (como "Estado") se ignoran.
  */
 export function validateStudentRow(row: RawStudentRow): StudentRowResult {
-  // TODO(tú): implementar con Zod. Lo que debe hacer:
-  //  1. Una función `cell(value)` que convierta la celda a texto limpio o null
-  //     (número → String, trim, espacios repetidos → uno solo, "" → null).
-  //  2. Un esquema de Zod para la fila (z.object) con un campo por columna.
-  //     Usa los nombres de columna como claves: row["Menor de edad"], etc.
-  //  3. Las reglas que dependen de otra columna (correo obligatorio según
-  //     "Menor de edad", correos distintos) van en un .superRefine(), que
-  //     agrega errores con ctx.addIssue({ code: "custom", path: [...], message }).
-  //  4. Usa schema.safeParse(row). Si falla, convierte result.error.issues en
-  //     { column, message }: la columna es issue.path[0].
-  //  5. Ordena los errores según STUDENT_COLUMNS (pista: indexOf).
-  //  Pistas de Zod 4: z.email() valida correos y z.uuid() los UUID;
-  //  .transform() cambia el valor después de validarlo.
-  void row;
-  throw new Error("validateStudentRow: pendiente de implementar");
+  const cells = cleanCells(row);
+  const parsed = columnsSchema.safeParse(cells);
+  const found = [
+    ...(parsed.error?.issues ?? []).map((i) => ({ column: i.path[0], message: i.message })),
+    ...crossColumnErrors(cells),
+  ];
+  // Recorrer las columnas deja los errores en orden y uno por columna (el primero).
+  const errors = STUDENT_COLUMNS.flatMap((column) => {
+    const error = found.find((e) => e.column === column);
+    return error ? [{ column, message: error.message }] : [];
+  });
+  if (!parsed.success || errors.length > 0) return { ok: false, errors };
+
+  const { data } = parsed;
+  return {
+    ok: true,
+    data: {
+      id: data.ID,
+      name: data.Nombre,
+      email: data.Correo,
+      isMinor: data["Menor de edad"],
+      guardianEmail: data["Correo apoderado"],
+      level: data.Nivel,
+      school: data.Colegio,
+    },
+  };
 }
