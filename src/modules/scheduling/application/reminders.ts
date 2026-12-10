@@ -3,6 +3,7 @@ import { withOrg } from "@/lib/db";
 import type { EmailSender } from "@/lib/email";
 import { appUrl } from "@/lib/env";
 import { formatTimeCL, formatWeekdayCL } from "@/lib/format";
+import { realEmail } from "@/lib/no-email";
 import { emitEvent } from "@/lib/outbox";
 import {
   type DeliveryResult,
@@ -132,7 +133,7 @@ export async function sendLessonRemindersForOrg(
       };
       add(lesson.teacher.user, "profe");
       for (const { student } of lesson.attendees) {
-        add(student.user, "familia");
+        if (realEmail(student.user.email)) add(student.user, "familia");
         for (const { guardian } of student.guardians) {
           add(guardian.user, "familia", student.user.name);
         }

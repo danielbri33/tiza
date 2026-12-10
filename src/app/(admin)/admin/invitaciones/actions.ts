@@ -4,11 +4,8 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { requireMember } from "@/lib/current-member";
-import { sendEmail } from "@/lib/email";
-import { serverEnv } from "@/lib/env";
-import { formatDateCL } from "@/lib/format";
+import { sendInvitationEmail } from "@/modules/identity/application/invitation-email";
 import { createInvitation, InvitationError } from "@/modules/identity/application/invitations";
-import { ROLE_LABELS } from "@/modules/identity/domain/role-home";
 
 export type InviteState =
   { status: "idle" } | { status: "sent"; email: string } | { status: "error"; message: string };
@@ -42,15 +39,9 @@ export async function inviteAction(_prev: InviteState, formData: FormData): Prom
       { organizationId: member.organization.id, actor: member.actor },
       parsed.data,
     );
-    // Después del commit: si el correo falla, la invitación sigue y se puede reenviar.
-    const link = `${serverEnv().BETTER_AUTH_URL}/invitacion/${invitation.token}`;
-    await sendEmail({
-      to: invitation.email,
-      subject: `Te invitaron a ${member.organization.name} en Tiza`,
-      text:
-        `Hola:\n\n${member.user.name} te invitó a ${member.organization.name} como ` +
-        `${ROLE_LABELS[invitation.role].toLowerCase()}.\n\nAcepta aquí (sirve una sola vez y ` +
-        `vence el ${formatDateCL(invitation.expiresAt)}):\n${link}`,
+    await sendInvitationEmail(invitation, {
+      organizationName: member.organization.name,
+      inviterName: member.user.name,
     });
     revalidatePath("/admin/invitaciones");
     return { status: "sent", email: invitation.email };

@@ -31,6 +31,7 @@ export class SheetsError extends Error {
 }
 
 export type SheetTabSpec = { title: string; headers: readonly string[]; protect: boolean };
+export type CellContent = string | number | boolean;
 export type SheetWrite = { tab: string; rowNumber: number; values: readonly CellValue[] };
 
 /** Lo que Tiza necesita de Google Sheets (en los tests se usa un doble). */
@@ -39,6 +40,8 @@ export interface SheetsClient {
   readonly serviceAccountEmail: string;
   /** Crea las pestañas que falten, escribe los encabezados y protege las de solo lectura. */
   prepareTabs(spreadsheetId: string, tabs: readonly SheetTabSpec[]): Promise<void>;
+  /** Filas con datos (desde la 2) de una pestaña; las vacías del final no vienen. */
+  readRows(spreadsheetId: string, tab: string): Promise<CellContent[][]>;
   /** Escribe filas completas (una petición por lote). */
   writeRows(spreadsheetId: string, rows: readonly SheetWrite[]): Promise<void>;
 }
@@ -87,6 +90,10 @@ const metadataSchema = z.object({
       }),
     )
     .default([]),
+});
+
+const valuesSchema = z.object({
+  values: z.array(z.array(z.union([z.string(), z.number(), z.boolean()]))).default([]),
 });
 
 const addSheetReplySchema = z.object({
@@ -240,6 +247,15 @@ export function googleSheetsClient(
           data: tabs.map((t) => ({ range: a1(t.title, 1), values: [t.headers] })),
         },
       });
+    },
+
+    async readRows(spreadsheetId, tab) {
+      const range = encodeURIComponent(`${a1(tab, 2)}:Z`);
+      const reply = await call(
+        `${sheetUrl(spreadsheetId)}/values/${range}?valueRenderOption=UNFORMATTED_VALUE`,
+        { method: "GET" },
+      );
+      return valuesSchema.parse(reply).values;
     },
 
     async writeRows(spreadsheetId, rows) {

@@ -53,6 +53,11 @@ function fakeSheets(options: { fail?: () => Error | null } = {}) {
       prepared.push([...tabs]);
       for (const t of tabs) grid(id, t.title).set(1, t.headers);
     },
+    async readRows(id, tab) {
+      const rows = grid(id, tab);
+      const last = Math.max(1, ...rows.keys());
+      return Array.from({ length: last - 1 }, (_, i) => [...(rows.get(i + 2) ?? [])]);
+    },
     async writeRows(id, rows) {
       const error = options.fail?.();
       if (error) throw error;

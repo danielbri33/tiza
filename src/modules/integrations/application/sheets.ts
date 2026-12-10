@@ -1,7 +1,14 @@
+import { randomBytes } from "node:crypto";
+
+import { z } from "zod";
+
 import type { PrismaClient } from "@/generated/prisma/client";
 import { auditLog } from "@/lib/audit";
+import { encryptSecret } from "@/lib/crypto";
 import { type Tx, withOrg } from "@/lib/db";
+import { appUrl, credentialsKey } from "@/lib/env";
 import { localDateKey } from "@/lib/format";
+import { realEmail } from "@/lib/no-email";
 import { emitEvent } from "@/lib/outbox";
 import { type Actor, can } from "@/modules/identity/domain/permissions";
 import type { OutboxHandler, OutboxHandlers } from "@/modules/notifications/application/outbox";
@@ -11,6 +18,7 @@ import {
   attendanceRows,
   type CellValue,
   CONNECTION_TABS,
+  FIRST_DATA_ROW,
   type LessonForSheet,
   lessonRow,
   parseSpreadsheetId,
@@ -26,12 +34,14 @@ import {
   STUDENTS_TAB,
   STUDENTS_TAB_HEADERS,
 } from "../domain/sheets";
+import { findStudentRow, type StudentForSheet, studentRow } from "../domain/student-sync";
 import {
   defaultSheetsClient,
   type SheetsClient,
   SheetsError,
   type SheetWrite,
 } from "../infrastructure/google-sheets";
+import { linkStudent, scriptKeyContext } from "./sheet-webhook";
 
 export type IntegrationsMember = { organizationId: string; actor: Actor };
 /** Cómo obtener el cliente de Sheets (null = no configurado). Los tests pasan un doble. */
@@ -64,6 +74,8 @@ export type SheetSettings = {
     status: "syncing" | "active" | "error";
     lastSyncedAt: Date | null;
     lastError: string | null;
+    /** ¿Ya se creó la clave para el Apps Script? */
+    hasScriptKey: boolean;
   } | null;
 };
 
@@ -88,6 +100,7 @@ export async function sheetSettings(
       status: connection.status as "syncing" | "active" | "error",
       lastSyncedAt: connection.lastSyncedAt,
       lastError: connection.lastError,
+      hasScriptKey: connection.scriptKeyEnc !== null,
     },
   };
 }
@@ -134,6 +147,40 @@ export async function connectSheet(
     },
     { client, userId: member.actor.userId },
   );
+}
+
+/**
+ * Crea la clave con la que el Apps Script firma lo que envía (la anterior deja
+ * de servir). Se muestra una vez: en la base queda cifrada.
+ */
+export async function createScriptKey(
+  member: IntegrationsMember,
+  { client, key }: { client?: PrismaClient; key?: string } = {},
+): Promise<{ scriptKey: string; webhookUrl: string }> {
+  if (!can(member.actor, "org.edit")) throw new IntegrationError("forbidden");
+  const orgId = member.organizationId;
+  const scriptKey = randomBytes(32).toString("base64url");
+  const scriptKeyEnc = encryptSecret(scriptKey, scriptKeyContext(orgId), key ?? credentialsKey());
+  await withOrg(
+    orgId,
+    async (tx) => {
+      const connection = await tx.sheetConnection.findUnique({ where: { organizationId: orgId } });
+      if (!connection) throw new IntegrationError("not_connected");
+      await tx.sheetConnection.update({
+        where: { id: connection.id },
+        data: { scriptKeyEnc, scriptKeyById: member.actor.userId },
+      });
+      await auditLog(tx, {
+        organizationId: orgId,
+        actorId: member.actor.userId,
+        action: "sheet.key",
+        entity: "sheet_connection",
+        entityId: connection.id,
+      });
+    },
+    { client, userId: member.actor.userId },
+  );
+  return { scriptKey, webhookUrl: `${appUrl()}/api/webhooks/sheets/${orgId}` };
 }
 
 /** Desconecta la planilla (la planilla queda como está; Tiza deja de escribir). */
@@ -415,6 +462,100 @@ async function writeToSheet(
   return placed.writes.length;
 }
 
+// ── Pestaña Alumnos ─────────────────────────────────────────────────
+
+async function studentsForSheet(tx: Tx, where: object): Promise<StudentForSheet[]> {
+  const email = { select: { email: true } } as const;
+  const students = await tx.student.findMany({
+    where,
+    select: {
+      id: true,
+      level: true,
+      school: true,
+      isMinor: true,
+      user: { select: { name: true, email: true } },
+      guardians: {
+        select: { guardian: { select: { user: email } } },
+        orderBy: { isPayer: "desc" },
+        take: 1,
+      },
+      invitations: {
+        where: { role: "guardian", acceptedAt: null },
+        select: { email: true },
+        orderBy: { createdAt: "desc" },
+        take: 1,
+      },
+    },
+    orderBy: { user: { name: "asc" } },
+  });
+  return students.map((s) => ({
+    id: s.id,
+    name: s.user.name,
+    email: realEmail(s.user.email),
+    isMinor: s.isMinor,
+    guardianEmail: s.guardians[0]?.guardian.user.email ?? s.invitations[0]?.email ?? null,
+    level: s.level,
+    school: s.school,
+  }));
+}
+
+/**
+ * Agrega a la pestaña Alumnos los que faltan, y pone el ID del alumno donde
+ * estaba el de su invitación. Las filas que ya tienen su ID no se tocan: ahí
+ * manda lo que escribió la academia.
+ */
+async function addStudentsToSheet(
+  organizationId: string,
+  where: object,
+  invitationIds: readonly string[],
+  { client, sheets }: { client: PrismaClient; sheets: SheetsClient },
+): Promise<void> {
+  const found = await withOrg(
+    organizationId,
+    async (tx) => {
+      const connection = await tx.sheetConnection.findUnique({ where: { organizationId } });
+      return connection && { connection, students: await studentsForSheet(tx, where) };
+    },
+    { client },
+  );
+  if (!found || found.students.length === 0) return;
+  const { connection, students } = found;
+
+  try {
+    const rows = await sheets.readRows(connection.spreadsheetId, STUDENTS_TAB);
+    let next = rows.length + FIRST_DATA_ROW;
+    const missing = students.filter((s) => findStudentRow(rows, [s.id]) === null);
+    const writes = missing.map((s) => ({
+      tab: STUDENTS_TAB,
+      rowNumber: findStudentRow(rows, invitationIds, s.email) ?? next++,
+      values: studentRow(s),
+    }));
+    for (let i = 0; i < writes.length; i += WRITE_CHUNK) {
+      await sheets.writeRows(connection.spreadsheetId, writes.slice(i, i + WRITE_CHUNK));
+    }
+    await withOrg(
+      organizationId,
+      async (tx) => {
+        for (const student of missing) {
+          await linkStudent(tx, {
+            organizationId,
+            connectionId: connection.id,
+            student,
+            writtenBy: "app",
+          });
+        }
+      },
+      { client },
+    );
+  } catch (error) {
+    if (!(error instanceof SheetsError && PERMANENT.has(error.code))) throw error;
+    await setConnectionState(client, organizationId, connection.id, {
+      status: "error",
+      lastError: error.message,
+    });
+  }
+}
+
 /** Copia completa al conectar: prepara las pestañas y escribe todo lo reciente. */
 export async function fullSheetSync(
   organizationId: string,
@@ -468,8 +609,16 @@ export async function fullSheetSync(
     ],
     { client },
   );
+  // Primero Alumnos: si falla, el estado "Conectada" no aparece antes de tiempo.
+  await addStudentsToSheet(organizationId, {}, [], { client, sheets });
   return writeToSheet(organizationId, rows, { client, now, sheets });
 }
+
+const acceptedSchema = z.object({
+  invitationId: z.uuid(),
+  userId: z.uuid(),
+  role: z.string(),
+});
 
 /** Manejadores del outbox para Google Sheets. */
 export function sheetsHandlers(factory: SheetsFactory = defaultSheetsClient): OutboxHandlers {
@@ -493,6 +642,18 @@ export function sheetsHandlers(factory: SheetsFactory = defaultSheetsClient): Ou
   };
   return {
     ...Object.fromEntries(SHEET_EVENT_TYPES.map((type) => [type, incremental])),
+    // Un alumno aceptó su invitación: ya tiene ficha, y su fila pasa a tener su ID.
+    "invitation.accepted": async (event, { client }) => {
+      const parsed = acceptedSchema.safeParse(event.payload);
+      const sheets = factory();
+      if (!sheets || !parsed.success || parsed.data.role !== "student") return;
+      await addStudentsToSheet(
+        event.organizationId,
+        { userId: parsed.data.userId },
+        [parsed.data.invitationId],
+        { client, sheets },
+      );
+    },
     "sheet.connected": async (event, { client, now }) => {
       await fullSheetSync(event.organizationId, { client, now, sheets: factory() });
     },

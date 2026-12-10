@@ -62,6 +62,8 @@ export type CreateInvitationInput = {
   role: Role;
   /** Obligatorio si role es "guardian". */
   studentId?: string;
+  /** Solo si role es "student": quedan en su ficha cuando acepte. */
+  studentDetails?: { level: string | null; school: string | null };
 };
 
 export type CreatedInvitation = {
@@ -73,15 +75,28 @@ export type CreatedInvitation = {
   token: string;
 };
 
-/**
- * Crea una invitación. Si ya había una pendiente para el mismo correo y rol,
- * la reemplaza (equivale a "reenviar"): el enlace anterior deja de servir.
- * El correo se envía después del commit (ver la server action).
- */
+/** Crea una invitación en su propia transacción (ver createInvitationInTx). */
 export async function createInvitation(
   inviter: InviterMember,
   input: CreateInvitationInput,
   { client, now = new Date() }: { client?: PrismaClient; now?: Date } = {},
+): Promise<CreatedInvitation> {
+  return withOrg(inviter.organizationId, (tx) => createInvitationInTx(tx, inviter, input, now), {
+    client,
+    userId: inviter.actor.userId,
+  });
+}
+
+/**
+ * Crea una invitación. Si ya había una pendiente para el mismo correo y rol,
+ * la reemplaza (equivale a "reenviar"): el enlace anterior deja de servir.
+ * El correo se envía después del commit (ver sendInvitationEmail).
+ */
+export async function createInvitationInTx(
+  tx: Tx,
+  inviter: InviterMember,
+  input: CreateInvitationInput,
+  now: Date,
 ): Promise<CreatedInvitation> {
   const { actor, organizationId } = inviter;
   const email = normalizeEmail(input.email);
@@ -96,60 +111,64 @@ export async function createInvitation(
 
   const token = generateInvitationToken();
 
-  return withOrg(
-    organizationId,
-    async (tx) => {
-      if (studentId) {
-        // Con RLS, un alumno de otro espacio "no existe".
-        const student = await tx.student.findUnique({ where: { id: studentId } });
-        if (!student) throw new InvitationError("student_not_found");
-      }
+  if (studentId) {
+    // Con RLS, un alumno de otro espacio "no existe".
+    const student = await tx.student.findUnique({ where: { id: studentId } });
+    if (!student) throw new InvitationError("student_not_found");
+  }
 
-      const existing = await tx.user.findUnique({ where: { email }, select: { id: true } });
-      if (existing) {
-        const membership = await tx.membership.findFirst({
-          where: { organizationId, userId: existing.id, role },
-        });
-        // Un apoderado puede tener varios pupilos: solo sobra si ya está con este.
-        if (membership && (!studentId || (await isLinked(tx, studentId, existing.id)))) {
-          throw new InvitationError("already_member");
-        }
-      }
+  const existing = await tx.user.findUnique({ where: { email }, select: { id: true } });
+  if (existing) {
+    const membership = await tx.membership.findFirst({
+      where: { organizationId, userId: existing.id, role },
+    });
+    // Un apoderado puede tener varios pupilos: solo sobra si ya está con este.
+    if (membership && (!studentId || (await isLinked(tx, studentId, existing.id)))) {
+      throw new InvitationError("already_member");
+    }
+  }
 
-      // Por pupilo: invitar por un hermano no anula la invitación del primero.
-      await tx.invitation.deleteMany({
-        where: { organizationId, email, role, studentId: studentId ?? null, acceptedAt: null },
-      });
-      const invitation = await tx.invitation.create({
-        data: {
-          organizationId,
-          email,
-          role,
-          studentId: studentId ?? null,
-          tokenHash: hashInvitationToken(token),
-          expiresAt: invitationExpiresAt(now),
-          invitedById: actor.userId,
-        },
-      });
-
-      const summary = { email, role, studentId: studentId ?? null };
-      await auditLog(tx, {
-        organizationId,
-        actorId: actor.userId,
-        action: "invitation.create",
-        entity: "invitation",
-        entityId: invitation.id,
-        after: summary,
-      });
-      await emitEvent(tx, organizationId, "invitation.created", {
-        invitationId: invitation.id,
-        ...summary,
-      });
-
-      return { id: invitation.id, email, role, expiresAt: invitation.expiresAt, token };
+  // Por pupilo: invitar por un hermano no anula la invitación del primero.
+  const replaced = { organizationId, email, role, studentId: studentId ?? null, acceptedAt: null };
+  // "Reenviar" desde la app no trae nivel ni colegio: se conservan los que había.
+  const previous = await tx.invitation.findFirst({
+    where: replaced,
+    orderBy: { createdAt: "desc" },
+    select: { studentLevel: true, studentSchool: true },
+  });
+  const details =
+    input.studentDetails ??
+    (previous && { level: previous.studentLevel, school: previous.studentSchool });
+  await tx.invitation.deleteMany({ where: replaced });
+  const invitation = await tx.invitation.create({
+    data: {
+      organizationId,
+      email,
+      role,
+      studentId: studentId ?? null,
+      studentLevel: details?.level ?? null,
+      studentSchool: details?.school ?? null,
+      tokenHash: hashInvitationToken(token),
+      expiresAt: invitationExpiresAt(now),
+      invitedById: actor.userId,
     },
-    { client, userId: actor.userId },
-  );
+  });
+
+  const summary = { email, role, studentId: studentId ?? null };
+  await auditLog(tx, {
+    organizationId,
+    actorId: actor.userId,
+    action: "invitation.create",
+    entity: "invitation",
+    entityId: invitation.id,
+    after: summary,
+  });
+  await emitEvent(tx, organizationId, "invitation.created", {
+    invitationId: invitation.id,
+    ...summary,
+  });
+
+  return { id: invitation.id, email, role, expiresAt: invitation.expiresAt, token };
 }
 
 // ── Listar ──────────────────────────────────────────────────────────
@@ -317,7 +336,14 @@ export async function acceptInvitation(
       } else {
         await tx.membership.create({ data: { organizationId, userId, role } });
       }
-      await createRoleRow(tx, { organizationId, userId, role, studentId: invitation.studentId });
+      await createRoleRow(tx, {
+        organizationId,
+        userId,
+        role,
+        studentId: invitation.studentId,
+        level: invitation.studentLevel,
+        school: invitation.studentSchool,
+      });
 
       if (role === "guardian" && invitation.studentId) {
         const student = await tx.student.findUniqueOrThrow({
@@ -400,7 +426,14 @@ async function resolveUser(
 
 async function createRoleRow(
   tx: Tx,
-  args: { organizationId: string; userId: string; role: Role; studentId: string | null },
+  args: {
+    organizationId: string;
+    userId: string;
+    role: Role;
+    studentId: string | null;
+    level: string | null;
+    school: string | null;
+  },
 ): Promise<void> {
   const { organizationId, userId, role, studentId } = args;
   const key = { organizationId_userId: { organizationId, userId } };
@@ -418,7 +451,7 @@ async function createRoleRow(
     await tx.student.upsert({
       where: key,
       update: {},
-      create: { organizationId, userId, isMinor: false },
+      create: { organizationId, userId, isMinor: false, level: args.level, school: args.school },
     });
   } else if (role === "guardian") {
     const guardian = await tx.guardian.upsert({

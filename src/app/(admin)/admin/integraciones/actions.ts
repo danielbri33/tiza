@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { requireMember } from "@/lib/current-member";
 import {
   connectSheet,
+  createScriptKey,
   disconnectSheet,
   IntegrationError,
 } from "@/modules/integrations/application/sheets";
@@ -18,6 +19,25 @@ const MESSAGES: Record<IntegrationError["code"], string> = {
   not_configured: "Falta configurar la cuenta de servicio de Google en el servidor.",
   not_connected: "No hay una planilla conectada.",
 };
+
+export type ScriptKeyState =
+  | { status: "idle" }
+  | { status: "ok"; scriptKey: string; webhookUrl: string }
+  | { status: "error"; message: string };
+
+/** Crear la clave del Apps Script. Se muestra solo en esta respuesta. */
+export async function scriptKeyAction(): Promise<ScriptKeyState> {
+  const m = await requireMember(["owner", "admin"]);
+  try {
+    const created = await createScriptKey({ organizationId: m.organization.id, actor: m.actor });
+    return { status: "ok", ...created };
+  } catch (error) {
+    if (error instanceof IntegrationError) {
+      return { status: "error", message: MESSAGES[error.code] };
+    }
+    throw error;
+  }
+}
 
 /** Conectar o desconectar la planilla de Google Sheets. */
 export async function sheetAction(

@@ -138,6 +138,19 @@ describe("googleSheetsClient", () => {
     expect(calls.filter((c) => c.url.endsWith("/values:batchUpdate"))).toHaveLength(1);
   });
 
+  it("readRows: lee desde la fila 2; una pestaña vacía no trae filas", async () => {
+    const { fetch, calls } = fakeFetch(() => ({ json: { values: [["id", "Ana"], [], ["x", 4]] } }));
+    const client = googleSheetsClient(account, { fetch, now: () => NOW });
+    expect(await client.readRows(ID, "Alumnos")).toEqual([["id", "Ana"], [], ["x", 4]]);
+    expect(decodeURIComponent(calls.at(-1)!.url)).toContain(
+      "/values/'Alumnos'!A2:Z?valueRenderOption=UNFORMATTED_VALUE",
+    );
+    const empty = fakeFetch(() => ({ json: { range: "'Alumnos'!A2:Z1000" } }));
+    expect(
+      await googleSheetsClient(account, { fetch: empty.fetch }).readRows(ID, "Alumnos"),
+    ).toEqual([]);
+  });
+
   it("writeRows sin filas no llama a Google", async () => {
     const { fetch, calls } = fakeFetch(() => ({}));
     await googleSheetsClient(account, { fetch }).writeRows(ID, []);

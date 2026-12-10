@@ -1,3 +1,6 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
@@ -8,6 +11,7 @@ import { formatDateTimeCL } from "@/lib/format";
 import { sheetSettings } from "@/modules/integrations/application/sheets";
 import { READ_ONLY_TAB_NAMES, STUDENTS_TAB } from "@/modules/integrations/domain/sheets";
 
+import { ScriptSetup } from "./script-setup";
 import { SheetForm } from "./sheet-form";
 
 export const metadata: Metadata = { title: "Integraciones · Tiza" };
@@ -35,7 +39,7 @@ async function IntegrationsContent() {
           <CardTitle>Google Sheets</CardTitle>
           <CardDescription>
             Tiza mantiene al día las pestañas {READ_ONLY_TAB_NAMES.join(", ")} (solo lectura). La
-            pestaña {STUDENTS_TAB} se podrá editar desde la planilla.
+            pestaña {STUDENTS_TAB} se puede editar desde la planilla.
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
@@ -81,7 +85,10 @@ async function IntegrationsContent() {
           {settings.configured && settings.canEdit && (
             <>
               <ol className="list-decimal space-y-1 pl-5 text-sm">
-                <li>Crea una planilla en Google Sheets (o usa una que ya tengas).</li>
+                <li>
+                  Crea una planilla en Google Sheets. Si usas una que ya tienes, renombra las
+                  pestañas que se llamen igual que las de Tiza.
+                </li>
                 <li>
                   Compártela como <strong>Editor</strong> con{" "}
                   <span className="break-all font-medium">{settings.serviceAccountEmail}</span>.
@@ -98,6 +105,24 @@ async function IntegrationsContent() {
           )}
         </CardContent>
       </Card>
+
+      {connection && settings.canEdit && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Editar alumnos desde la planilla</CardTitle>
+            <CardDescription>
+              Con un script de Google, lo que escribas en la pestaña {STUDENTS_TAB} se guarda en
+              Tiza, y la columna Estado te dice si quedó bien.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ScriptSetup
+              hasKey={connection.hasScriptKey}
+              script={await readFile(join(process.cwd(), "apps-script", "Code.gs"), "utf8")}
+            />
+          </CardContent>
+        </Card>
+      )}
     </section>
   );
 }

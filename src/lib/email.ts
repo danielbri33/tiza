@@ -1,6 +1,7 @@
 import { Resend } from "resend";
 
 import { emailEnv } from "@/lib/env";
+import { realEmail } from "@/lib/no-email";
 
 /**
  * Envío de correos. Con RESEND_API_KEY se envían con Resend (React Email arma
@@ -87,6 +88,7 @@ export function defaultSender(): EmailSender {
   return cached.sender;
 }
 
-export function sendEmail(email: Email, options?: SendOptions): Promise<void> {
+export async function sendEmail(email: Email, options?: SendOptions): Promise<void> {
+  if (realEmail(email.to) === null) return; // alumno sin correo: no hay a quién escribirle
   return defaultSender()(email, options);
 }

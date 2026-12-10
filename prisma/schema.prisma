@@ -277,6 +277,7 @@ model User {
   guardians           Guardian[]
   consentsGranted     Consent[]
   invitationsSent     Invitation[]
+  sheetKeysCreated    SheetConnection[]
   attendanceMarked    LessonAttendee[]
   lessonEvents        LessonEvent[]
   paymentsReconciled  Payment[]
@@ -482,6 +483,9 @@ model Invitation {
   invitedById    String     @map("invited_by") @db.Uuid
   /// Solo para apoderados: el pupilo al que queda vinculado al aceptar.
   studentId      String?    @map("student_id") @db.Uuid
+  /// Solo para alumnos: se copian a su ficha cuando acepta.
+  studentLevel   String?    @map("student_level")
+  studentSchool  String?    @map("student_school")
   createdAt      DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
@@ -1446,9 +1450,14 @@ model SheetConnection {
   status         String
   lastSyncedAt   DateTime? @map("last_synced_at") @db.Timestamptz(3)
   lastError      String?   @map("last_error")
+  /// Clave del Apps Script (firma HMAC), cifrada con AES-256-GCM.
+  scriptKeyEnc   String?   @map("script_key_enc")
+  /// Quien creó la clave: los cambios desde la planilla usan sus permisos.
+  scriptKeyById  String?   @map("script_key_by") @db.Uuid
   createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
   organization Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  scriptKeyBy  User?          @relation(fields: [scriptKeyById], references: [id], onDelete: SetNull)
   rowLinks     SheetRowLink[]
 
   @@map("sheet_connections")
@@ -1464,6 +1473,8 @@ model SheetRowLink {
   rowNumber      Int?        @map("row_number")
   rowVersion     Int         @default(1) @map("row_version")
   lastWrittenBy  SheetWriter @map("last_written_by")
+  /// Alumnos: huella de lo último que la planilla y la app vieron igual.
+  contentHash    String?     @map("content_hash")
   updatedAt      DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
