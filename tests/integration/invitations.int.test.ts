@@ -256,6 +256,37 @@ describe("Invitaciones", () => {
       expect(member?.actor.guardianStudentIds).toEqual([studentId]);
     });
 
+    it("hermanos: una invitación por pupilo, y la segunda solo lo vincula", async () => {
+      const [first, second] = seed.students.filter(
+        (s) => s.organization_id === CUMBRE && s.is_minor,
+      );
+      const email = newEmail();
+      const invite = (studentId: string) =>
+        createInvitation(owner, { email, role: "guardian", studentId }, { client: app });
+      const a = await invite(first!.id);
+      const b = await invite(second!.id);
+      // La segunda no anuló a la primera.
+      const { userId } = await acceptInvitation(
+        { token: a.token, sessionUser: null, newAccount: { name: "Mamá de Dos" }, consent: true },
+        { client: app },
+      );
+      await acceptInvitation(
+        { token: b.token, sessionUser: { id: userId, email }, consent: true },
+        { client: app },
+      );
+      const member = await loadMember(userId, CUMBRE, app);
+      expect([...(member?.actor.guardianStudentIds ?? [])].sort()).toEqual(
+        [first!.id, second!.id].sort(),
+      );
+      expect(
+        await admin.membership.count({
+          where: { organizationId: CUMBRE, userId, role: "guardian" },
+        }),
+      ).toBe(1);
+      expect(await admin.consent.count({ where: { grantedByUserId: userId } })).toBe(2);
+      await expect(invite(first!.id)).rejects.toMatchObject({ code: "already_member" });
+    });
+
     it("un apoderado ya vinculado da el consentimiento que falta", async () => {
       const studentId = cumbreMinor?.id ?? "";
       const { token } = await createInvitation(

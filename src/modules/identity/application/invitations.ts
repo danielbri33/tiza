@@ -110,11 +110,15 @@ export async function createInvitation(
         const membership = await tx.membership.findFirst({
           where: { organizationId, userId: existing.id, role },
         });
-        if (membership) throw new InvitationError("already_member");
+        // Un apoderado puede tener varios pupilos: solo sobra si ya está con este.
+        if (membership && (!studentId || (await isLinked(tx, studentId, existing.id)))) {
+          throw new InvitationError("already_member");
+        }
       }
 
+      // Por pupilo: invitar por un hermano no anula la invitación del primero.
       await tx.invitation.deleteMany({
-        where: { organizationId, email, role, acceptedAt: null },
+        where: { organizationId, email, role, studentId: studentId ?? null, acceptedAt: null },
       });
       const invitation = await tx.invitation.create({
         data: {
@@ -305,8 +309,14 @@ export async function acceptInvitation(
       if (claimed.count !== 1) throw new InvitationError("accepted");
 
       const already = await tx.membership.findFirst({ where: { organizationId, userId, role } });
-      if (already) throw new InvitationError("already_member");
-      await tx.membership.create({ data: { organizationId, userId, role } });
+      if (already) {
+        const { studentId } = invitation;
+        if (!studentId || (await isLinked(tx, studentId, userId))) {
+          throw new InvitationError("already_member");
+        }
+      } else {
+        await tx.membership.create({ data: { organizationId, userId, role } });
+      }
       await createRoleRow(tx, { organizationId, userId, role, studentId: invitation.studentId });
 
       if (role === "guardian" && invitation.studentId) {
@@ -344,6 +354,11 @@ export async function acceptInvitation(
     },
     client,
   );
+}
+
+/** ¿Esa persona ya es apoderada de ese alumno? */
+async function isLinked(tx: Tx, studentId: string, userId: string): Promise<boolean> {
+  return (await tx.studentGuardian.count({ where: { studentId, guardian: { userId } } })) > 0;
 }
 
 /** Usa la cuenta existente (con sesión) o crea una nueva para el correo invitado. */
