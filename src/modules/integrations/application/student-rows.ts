@@ -27,6 +27,8 @@ export type AppliedRow = {
   id: string;
   /** null mientras un alumno mayor de edad no acepte su invitación. */
   student: (EditableStudent & { id: string }) | null;
+  /** Cómo estaba antes, si ya existía. */
+  before: EditableStudent | null;
   outcome: "created" | "updated" | "unchanged" | "invited" | "invitation_pending";
   /** Invitaciones nuevas: el correo se manda después del commit. */
   invitations: CreatedInvitation[];
@@ -35,9 +37,19 @@ export type AppliedRow = {
 type Context = {
   inviter: InviterMember;
   now: Date;
-  /** Huella de la última versión sincronizada de ese alumno (para ver conflictos). */
-  syncedHash: (studentId: string) => Promise<string | null>;
+  /** Huella de la última versión sincronizada de ese alumno (solo Sheets: conflictos). */
+  syncedHash?: (studentId: string) => Promise<string | null>;
+  /** true = los correos los manda el outbox. */
+  deferEmails?: boolean;
 };
+
+/**
+ * De a un cambio por espacio: dos filas iguales que llegan a la vez (planilla y
+ * Excel, o dos ediciones) no crean dos alumnos. Se suelta al terminar la transacción.
+ */
+export async function lockStudents(tx: Tx, organizationId: string): Promise<void> {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`students:${organizationId}`}, 0))`;
+}
 
 const studentSelect = {
   id: true,
@@ -168,7 +180,7 @@ async function updateStudent(
 
   const before = { name: student.user.name, level: student.level, school: student.school };
   const after = { name: row.name, level: row.level, school: row.school };
-  const result = compareVersions(before, after, await context.syncedHash(student.id));
+  const result = compareVersions(before, after, (await context.syncedHash?.(student.id)) ?? null);
   if (before.name !== after.name) {
     const [shared] = await tx.$queryRaw<{ shared: boolean }[]>`
       SELECT user_in_other_organization(${student.user.id}::uuid, ${organizationId}::uuid) AS shared`;
@@ -206,6 +218,7 @@ async function updateStudent(
   return {
     id: student.id,
     student: { id: student.id, ...after },
+    before,
     outcome: result === "echo" && !emailAdded ? "unchanged" : "updated",
     invitations,
   };
@@ -216,7 +229,7 @@ async function ensureGuardian(
   tx: Tx,
   studentId: string,
   email: string | null,
-  { inviter, now }: Context,
+  { inviter, now, deferEmails }: Context,
 ): Promise<CreatedInvitation[]> {
   if (!email) return [];
   const linked = await tx.studentGuardian.findMany({
@@ -236,7 +249,14 @@ async function ensureGuardian(
   }
   // Se corrigió el correo: la invitación a la dirección anterior deja de servir.
   await tx.invitation.deleteMany({ where: pending });
-  return [await createInvitationInTx(tx, inviter, { email, role: "guardian", studentId }, now)];
+  return [
+    await createInvitationInTx(
+      tx,
+      inviter,
+      { email, role: "guardian", studentId, deferEmail: deferEmails },
+      now,
+    ),
+  ];
 }
 
 // ── Alumnos nuevos ──────────────────────────────────────────────────
@@ -279,6 +299,7 @@ async function createMinor(
   return {
     id,
     student: { id, ...data },
+    before: null,
     outcome: "created",
     invitations: await ensureGuardian(tx, id, row.guardianEmail, context),
   };
@@ -288,7 +309,7 @@ async function inviteAdult(
   tx: Tx,
   row: CleanStudentRow,
   invitation: PendingInvitation | null,
-  { inviter, now }: Context,
+  { inviter, now, deferEmails }: Context,
 ): Promise<AppliedRow> {
   if (!row.email) throw new StudentRowRejected("Correo", "Falta el correo."); // ya lo validó la fila
   const details = { level: row.level, school: row.school };
@@ -298,17 +319,29 @@ async function inviteAdult(
       where: { id: invitation.id },
       data: { studentLevel: details.level, studentSchool: details.school },
     });
-    return { id: invitation.id, student: null, outcome: "invitation_pending", invitations: [] };
+    return {
+      id: invitation.id,
+      student: null,
+      before: null,
+      outcome: "invitation_pending",
+      invitations: [],
+    };
   }
   // Correo corregido o invitación vencida: la anterior deja de servir.
   if (invitation) await tx.invitation.delete({ where: { id: invitation.id } });
   const created = await createInvitationInTx(
     tx,
     inviter,
-    { email: row.email, role: "student", studentDetails: details },
+    { email: row.email, role: "student", studentDetails: details, deferEmail: deferEmails },
     now,
   );
-  return { id: created.id, student: null, outcome: "invited", invitations: [created] };
+  return {
+    id: created.id,
+    student: null,
+    before: null,
+    outcome: "invited",
+    invitations: [created],
+  };
 }
 
 /** Un menor no se cuelga de una cuenta ajena: esa persona no lo ha aceptado. */

@@ -1,8 +1,10 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 
 import type { PrismaClient } from "@/generated/prisma/client";
 import { auditLog } from "@/lib/audit";
+import { hmacSha256Hex } from "@/lib/crypto";
 import { setOrgContext, type Tx, withDbContext, withOrg } from "@/lib/db";
+import { credentialsKey } from "@/lib/env";
 import { emitEvent } from "@/lib/outbox";
 
 import { CONSENT_POLICY_VERSION } from "../domain/consent";
@@ -49,6 +51,15 @@ export function generateInvitationToken(): string {
   return randomBytes(32).toString("base64url");
 }
 
+/**
+ * Token de una invitación cuyo correo manda el outbox, minutos después. Como la
+ * base solo guarda el hash, se calcula desde el id con la clave del servidor:
+ * así cada reintento manda el mismo enlace.
+ */
+export function deferredInvitationToken(invitationId: string, key = credentialsKey()): string {
+  return hmacSha256Hex(key, `invitation-token:${invitationId}`);
+}
+
 export function hashInvitationToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
 }
@@ -64,6 +75,8 @@ export type CreateInvitationInput = {
   studentId?: string;
   /** Solo si role es "student": quedan en su ficha cuando acepte. */
   studentDetails?: { level: string | null; school: string | null };
+  /** true = el correo lo manda el outbox (invitaciones en lote), no quien llama. */
+  deferEmail?: boolean;
 };
 
 export type CreatedInvitation = {
@@ -109,7 +122,10 @@ export async function createInvitationInTx(
   if (role === "guardian" && !studentId) throw new InvitationError("student_required");
   if (role !== "guardian" && studentId) throw new InvitationError("student_not_allowed");
 
-  const token = generateInvitationToken();
+  const invitationId = randomUUID();
+  const token = input.deferEmail
+    ? deferredInvitationToken(invitationId)
+    : generateInvitationToken();
 
   if (studentId) {
     // Con RLS, un alumno de otro espacio "no existe".
@@ -142,6 +158,7 @@ export async function createInvitationInTx(
   await tx.invitation.deleteMany({ where: replaced });
   const invitation = await tx.invitation.create({
     data: {
+      id: invitationId,
       organizationId,
       email,
       role,
@@ -167,6 +184,12 @@ export async function createInvitationInTx(
     invitationId: invitation.id,
     ...summary,
   });
+
+  if (input.deferEmail) {
+    await emitEvent(tx, organizationId, "invitation.email_requested", {
+      invitationId: invitation.id,
+    });
+  }
 
   return { id: invitation.id, email, role, expiresAt: invitation.expiresAt, token };
 }

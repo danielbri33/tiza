@@ -29,7 +29,8 @@ export type AuditAction =
   | "sheet.key"
   | "sheet.conflict"
   | "student.create"
-  | "student.update";
+  | "student.update"
+  | "student.import";
 
 const REQUIRES_REASON: ReadonlySet<AuditAction> = new Set([
   "membership.remove",

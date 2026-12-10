@@ -24,6 +24,7 @@ import {
   UserPlus,
   Users,
   Wallet,
+  FileSpreadsheet,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -55,6 +56,7 @@ const ICONS: Record<NavIcon, LucideIcon> = {
   reports: FileText,
   online: Video,
   integrations: Sheet,
+  excel: FileSpreadsheet,
 };
 
 /** Menú lateral (escritorio). */

@@ -22,7 +22,8 @@ export type NavIcon =
   | "progress"
   | "reports"
   | "online"
-  | "integrations";
+  | "integrations"
+  | "excel";
 
 export type NavItem = { href: string; label: string; icon: NavIcon };
 export type NavSection = { title: string; items: NavItem[] };
@@ -60,6 +61,7 @@ export function navSections(roles: readonly Role[]): NavSection[] {
         { href: "/admin/grupos", label: "Grupos", icon: "groups" },
         { href: "/admin/invitaciones", label: "Invitaciones", icon: "invite" },
         { href: "/admin/integraciones", label: "Integraciones", icon: "integrations" },
+        { href: "/admin/excel", label: "Excel", icon: "excel" },
       ],
     });
   }

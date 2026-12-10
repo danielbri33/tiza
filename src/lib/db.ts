@@ -46,6 +46,8 @@ export type WithOrgOptions = {
   client?: PrismaClient;
   /** Usuario de la sesión, si se conoce. */
   userId?: string;
+  /** Duración máxima de la transacción. Por defecto, la de Prisma (5 s). */
+  timeoutMs?: number;
 };
 
 /**
@@ -58,20 +60,24 @@ export async function withDbContext<T>(
   context: DbContext,
   fn: (tx: Tx) => Promise<T>,
   client: PrismaClient = getDb(),
+  timeoutMs?: number,
 ): Promise<T> {
   const orgId = context.orgId === undefined ? undefined : uuid.parse(context.orgId);
   const userId = context.userId === undefined ? undefined : uuid.parse(context.userId);
   const tokenHash = context.invitationTokenHash;
 
-  return client.$transaction(async (tx) => {
-    // SET LOCAL no acepta parámetros; set_config(..., true) es lo mismo y sí.
-    if (orgId) await setOrgContext(tx, orgId);
-    if (userId) await tx.$executeRaw`SELECT set_config('app.user_id', ${userId}, true)`;
-    if (tokenHash) {
-      await tx.$executeRaw`SELECT set_config('app.invitation_token_hash', ${tokenHash}, true)`;
-    }
-    return fn(tx);
-  });
+  return client.$transaction(
+    async (tx) => {
+      // SET LOCAL no acepta parámetros; set_config(..., true) es lo mismo y sí.
+      if (orgId) await setOrgContext(tx, orgId);
+      if (userId) await tx.$executeRaw`SELECT set_config('app.user_id', ${userId}, true)`;
+      if (tokenHash) {
+        await tx.$executeRaw`SELECT set_config('app.invitation_token_hash', ${tokenHash}, true)`;
+      }
+      return fn(tx);
+    },
+    timeoutMs === undefined ? undefined : { timeout: timeoutMs },
+  );
 }
 
 /**
@@ -83,9 +89,9 @@ export async function withDbContext<T>(
 export function withOrg<T>(
   orgId: string,
   fn: (tx: Tx) => Promise<T>,
-  { client = getDb(), userId }: WithOrgOptions = {},
+  { client = getDb(), userId, timeoutMs }: WithOrgOptions = {},
 ): Promise<T> {
-  return withDbContext({ orgId, userId }, fn, client);
+  return withDbContext({ orgId, userId }, fn, client, timeoutMs);
 }
 
 /**

@@ -18,7 +18,7 @@ import {
   studentFingerprint,
   verifySheetRequest,
 } from "../domain/student-sync";
-import { type AppliedRow, applyStudentRow, StudentRowRejected } from "./student-rows";
+import { type AppliedRow, applyStudentRow, lockStudents, StudentRowRejected } from "./student-rows";
 
 /** Contexto del cifrado de la clave: no se puede copiar a otro espacio. */
 export const scriptKeyContext = (organizationId: string) => `${organizationId}:sheet_script_key`;
@@ -98,8 +98,7 @@ export async function handleSheetWebhook(
     result = await withOrg(
       organizationId,
       async (tx) => {
-        // De a una fila por espacio: dos ediciones seguidas no crean dos alumnos.
-        await tx.$queryRaw`SELECT id FROM sheet_connections WHERE id = ${connection.id}::uuid FOR UPDATE`;
+        await lockStudents(tx, organizationId);
         const seen = await tx.webhookEvent.findUnique({
           where: { provider_externalEventId: { provider: PROVIDER, externalEventId } },
           select: { payload: true },

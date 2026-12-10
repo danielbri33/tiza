@@ -1,4 +1,5 @@
 import { sendPaymentReminderEmail } from "@/modules/billing/application/reminder-emails";
+import { sendDeferredInvitationEmail } from "@/modules/identity/application/invitation-email";
 import { sheetsHandlers } from "@/modules/integrations/application/sheets";
 
 import type { OutboxHandlers } from "../application/outbox";
@@ -12,4 +13,5 @@ import type { OutboxHandlers } from "../application/outbox";
 export const outboxHandlers: OutboxHandlers = {
   ...sheetsHandlers(),
   "payment.reminder": sendPaymentReminderEmail,
+  "invitation.email_requested": sendDeferredInvitationEmail,
 };

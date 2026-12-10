@@ -8,25 +8,17 @@ import { encryptSecret } from "@/lib/crypto";
 import { type Tx, withOrg } from "@/lib/db";
 import { appUrl, credentialsKey } from "@/lib/env";
 import { localDateKey } from "@/lib/format";
-import { realEmail } from "@/lib/no-email";
 import { emitEvent } from "@/lib/outbox";
 import { type Actor, can } from "@/modules/identity/domain/permissions";
 import type { OutboxHandler, OutboxHandlers } from "@/modules/notifications/application/outbox";
 
 import {
   allocateRows,
-  attendanceRows,
-  type CellValue,
   CONNECTION_TABS,
   FIRST_DATA_ROW,
-  type LessonForSheet,
-  lessonRow,
   parseSpreadsheetId,
-  paymentRow,
-  payrollRow,
   READ_ONLY_TAB_NAMES,
   READ_ONLY_TABS,
-  type ReadOnlyTab,
   SHEET_EVENT_TYPES,
   type SheetTarget,
   sheetTargetsForEvent,
@@ -34,13 +26,20 @@ import {
   STUDENTS_TAB,
   STUDENTS_TAB_HEADERS,
 } from "../domain/sheets";
-import { findStudentRow, type StudentForSheet, studentRow } from "../domain/student-sync";
+import { findStudentRow, studentRow } from "../domain/student-sync";
 import {
   defaultSheetsClient,
   type SheetsClient,
   SheetsError,
   type SheetWrite,
 } from "../infrastructure/google-sheets";
+import {
+  lessonRows,
+  paymentRows,
+  payrollRows,
+  type SheetRow,
+  studentsForSheet,
+} from "./sheet-rows";
 import { linkStudent, scriptKeyContext } from "./sheet-webhook";
 
 export type IntegrationsMember = { organizationId: string; actor: Actor };
@@ -210,117 +209,7 @@ export async function disconnectSheet(
   );
 }
 
-// ── Filas desde la base ────────────────────────────────────────────
-
-type SheetRow = { tab: ReadOnlyTab; entityId: string; values: CellValue[] };
-
-const lessonSelect = {
-  id: true,
-  startsAt: true,
-  endsAt: true,
-  modality: true,
-  status: true,
-  group: { select: { name: true } },
-  subject: { select: { name: true } },
-  teacher: { select: { displayName: true } },
-  attendees: {
-    select: {
-      studentId: true,
-      attendance: true,
-      student: { select: { user: { select: { name: true } } } },
-    },
-  },
-} as const;
-
-async function lessonRows(tx: Tx, where: object): Promise<SheetRow[]> {
-  const lessons = await tx.lesson.findMany({
-    where,
-    select: lessonSelect,
-    orderBy: { startsAt: "asc" },
-  });
-  return lessons.flatMap((l) => {
-    const lesson: LessonForSheet = {
-      id: l.id,
-      startsAt: l.startsAt,
-      endsAt: l.endsAt,
-      title: l.group?.name ?? l.subject.name,
-      subject: l.subject.name,
-      teacher: l.teacher.displayName,
-      modality: l.modality,
-      status: l.status,
-      attendees: l.attendees
-        .map((a) => ({
-          studentId: a.studentId,
-          name: a.student.user.name,
-          attendance: a.attendance,
-        }))
-        .sort((a, b) => a.name.localeCompare(b.name, "es")),
-    };
-    return [
-      { tab: "Clases" as const, entityId: l.id, values: lessonRow(lesson) },
-      ...attendanceRows(lesson).map((r) => ({ tab: "Asistencia" as const, ...r })),
-    ];
-  });
-}
-
-async function paymentRows(tx: Tx, where: object): Promise<SheetRow[]> {
-  const payments = await tx.payment.findMany({
-    where,
-    select: {
-      id: true,
-      createdAt: true,
-      amount: true,
-      method: true,
-      status: true,
-      transferReference: true,
-      externalId: true,
-      student: { select: { user: { select: { name: true } } } },
-    },
-    orderBy: { createdAt: "asc" },
-  });
-  return payments.map((p) => ({
-    tab: "Pagos" as const,
-    entityId: p.id,
-    values: paymentRow({
-      id: p.id,
-      createdAt: p.createdAt,
-      student: p.student.user.name,
-      amount: p.amount,
-      method: p.method,
-      status: p.status,
-      reference: p.transferReference ?? p.externalId,
-    }),
-  }));
-}
-
-async function payrollRows(tx: Tx, where: object): Promise<SheetRow[]> {
-  const runs = await tx.payrollRun.findMany({
-    where,
-    select: {
-      id: true,
-      status: true,
-      gross: true,
-      withholding: true,
-      net: true,
-      period: { select: { period: true } },
-      teacher: { select: { displayName: true } },
-    },
-    orderBy: [{ period: { period: "asc" } }, { teacher: { displayName: "asc" } }],
-  });
-  return runs.map((r) => ({
-    tab: "Liquidaciones" as const,
-    entityId: r.id,
-    values: payrollRow({
-      id: r.id,
-      period: r.period.period,
-      teacher: r.teacher.displayName,
-      gross: r.gross,
-      withholding: r.withholding,
-      net: r.net,
-      status: r.status,
-    }),
-  }));
-}
+// ── Escribir por evento ────────────────────────────────────────────
 
 function rowsForTarget(tx: Tx, target: SheetTarget, now: Date): Promise<SheetRow[]> {
   switch (target.kind) {
@@ -464,51 +353,21 @@ async function writeToSheet(
 
 // ── Pestaña Alumnos ─────────────────────────────────────────────────
 
-async function studentsForSheet(tx: Tx, where: object): Promise<StudentForSheet[]> {
-  const email = { select: { email: true } } as const;
-  const students = await tx.student.findMany({
-    where,
-    select: {
-      id: true,
-      level: true,
-      school: true,
-      isMinor: true,
-      user: { select: { name: true, email: true } },
-      guardians: {
-        select: { guardian: { select: { user: email } } },
-        orderBy: { isPayer: "desc" },
-        take: 1,
-      },
-      invitations: {
-        where: { role: "guardian", acceptedAt: null },
-        select: { email: true },
-        orderBy: { createdAt: "desc" },
-        take: 1,
-      },
-    },
-    orderBy: { user: { name: "asc" } },
-  });
-  return students.map((s) => ({
-    id: s.id,
-    name: s.user.name,
-    email: realEmail(s.user.email),
-    isMinor: s.isMinor,
-    guardianEmail: s.guardians[0]?.guardian.user.email ?? s.invitations[0]?.email ?? null,
-    level: s.level,
-    school: s.school,
-  }));
-}
-
 /**
  * Agrega a la pestaña Alumnos los que faltan, y pone el ID del alumno donde
- * estaba el de su invitación. Las filas que ya tienen su ID no se tocan: ahí
- * manda lo que escribió la academia.
+ * estaba el de su invitación. Las filas que ya tienen su ID no se tocan (ahí
+ * manda lo que escribió la academia), salvo con `overwrite`: el cambio más
+ * nuevo se hizo en Tiza.
  */
 async function addStudentsToSheet(
   organizationId: string,
   where: object,
   invitationIds: readonly string[],
-  { client, sheets }: { client: PrismaClient; sheets: SheetsClient },
+  {
+    client,
+    sheets,
+    overwrite = false,
+  }: { client: PrismaClient; sheets: SheetsClient; overwrite?: boolean },
 ): Promise<void> {
   const found = await withOrg(
     organizationId,
@@ -524,10 +383,10 @@ async function addStudentsToSheet(
   try {
     const rows = await sheets.readRows(connection.spreadsheetId, STUDENTS_TAB);
     let next = rows.length + FIRST_DATA_ROW;
-    const missing = students.filter((s) => findStudentRow(rows, [s.id]) === null);
-    const writes = missing.map((s) => ({
+    const toWrite = students.filter((s) => overwrite || findStudentRow(rows, [s.id]) === null);
+    const writes = toWrite.map((s) => ({
       tab: STUDENTS_TAB,
-      rowNumber: findStudentRow(rows, invitationIds, s.email) ?? next++,
+      rowNumber: findStudentRow(rows, [s.id, ...invitationIds], s.email) ?? next++,
       values: studentRow(s),
     }));
     for (let i = 0; i < writes.length; i += WRITE_CHUNK) {
@@ -536,7 +395,7 @@ async function addStudentsToSheet(
     await withOrg(
       organizationId,
       async (tx) => {
-        for (const student of missing) {
+        for (const student of toWrite) {
           await linkStudent(tx, {
             organizationId,
             connectionId: connection.id,
@@ -620,6 +479,8 @@ const acceptedSchema = z.object({
   role: z.string(),
 });
 
+const importedSchema = z.object({ studentIds: z.array(z.uuid()) });
+
 /** Manejadores del outbox para Google Sheets. */
 export function sheetsHandlers(factory: SheetsFactory = defaultSheetsClient): OutboxHandlers {
   const incremental: OutboxHandler = async (event, { client, now }) => {
@@ -653,6 +514,18 @@ export function sheetsHandlers(factory: SheetsFactory = defaultSheetsClient): Ou
         [parsed.data.invitationId],
         { client, sheets },
       );
+    },
+    // Se importó un Excel: la planilla recibe los cambios en una sola escritura.
+    "students.imported": async (event, { client }) => {
+      const parsed = importedSchema.safeParse(event.payload);
+      const sheets = factory();
+      if (!sheets || !parsed.success) return;
+      const where = { id: { in: parsed.data.studentIds } };
+      await addStudentsToSheet(event.organizationId, where, [], {
+        client,
+        sheets,
+        overwrite: true,
+      });
     },
     "sheet.connected": async (event, { client, now }) => {
       await fullSheetSync(event.organizationId, { client, now, sheets: factory() });
