@@ -102,6 +102,42 @@ describe("googleSheetsClient", () => {
     expect(token.grant_type).toBe("urn:ietf:params:oauth:grant-type:jwt-bearer");
   });
 
+  it("writeRows: si la fila pasa el final de la hoja, la agranda y reintenta", async () => {
+    let grown = false;
+    const { fetch, calls } = fakeFetch((call) => {
+      if (call.method === "GET") {
+        const properties = (sheetId: number, title: string) => ({
+          properties: { sheetId, title, gridProperties: { rowCount: 1000 } },
+        });
+        return { json: { sheets: [properties(1, "Clases"), properties(2, "Asistencia")] } };
+      }
+      if (call.url.endsWith("/values:batchUpdate")) return grown ? { json: {} } : { status: 400 };
+      grown = true;
+      return { json: {} };
+    });
+    await googleSheetsClient(account, { fetch, now: () => NOW }).writeRows(ID, [
+      { tab: "Clases", rowNumber: 5, values: ["c"] },
+      { tab: "Asistencia", rowNumber: 1003, values: ["a"] },
+    ]);
+    const grow = calls.find((c) => c.url.endsWith(`${ID}:batchUpdate`));
+    expect(grow!.body).toEqual({
+      requests: [{ appendDimension: { sheetId: 2, dimension: "ROWS", length: 1003 } }],
+    });
+    expect(calls.filter((c) => c.url.endsWith("/values:batchUpdate"))).toHaveLength(2);
+  });
+
+  it("writeRows: un 400 por otra causa no se reintenta", async () => {
+    const { fetch, calls } = fakeFetch((call) =>
+      call.method === "GET" ? { json: { sheets: [] } } : { status: 400 },
+    );
+    await expect(
+      googleSheetsClient(account, { fetch }).writeRows(ID, [
+        { tab: "Pagos", rowNumber: 2, values: ["x"] },
+      ]),
+    ).rejects.toMatchObject({ code: "api", httpStatus: 400 });
+    expect(calls.filter((c) => c.url.endsWith("/values:batchUpdate"))).toHaveLength(1);
+  });
+
   it("writeRows sin filas no llama a Google", async () => {
     const { fetch, calls } = fakeFetch(() => ({}));
     await googleSheetsClient(account, { fetch }).writeRows(ID, []);

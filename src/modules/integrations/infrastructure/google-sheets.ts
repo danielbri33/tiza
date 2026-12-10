@@ -10,6 +10,9 @@ const SCOPE = "https://www.googleapis.com/auth/spreadsheets";
 /** Marca las protecciones que pone Tiza (para no duplicarlas). */
 export const PROTECTION_DESCRIPTION = "Tiza: solo lectura (la escribe la app)";
 
+/** Filas de sobra al agrandar una pestaña (para no agrandarla en cada escritura). */
+const SPARE_ROWS = 1000;
+
 type Fetch = typeof globalThis.fetch;
 
 export type SheetsErrorCode = "not_shared" | "not_found" | "auth" | "api";
@@ -19,6 +22,8 @@ export class SheetsError extends Error {
   constructor(
     readonly code: SheetsErrorCode,
     message: string,
+    /** Código HTTP, si la respuesta vino de la API. */
+    readonly httpStatus?: number,
   ) {
     super(message);
     this.name = "SheetsError";
@@ -73,7 +78,11 @@ const metadataSchema = z.object({
   sheets: z
     .array(
       z.object({
-        properties: z.object({ sheetId: z.number().int(), title: z.string() }),
+        properties: z.object({
+          sheetId: z.number().int(),
+          title: z.string(),
+          gridProperties: z.object({ rowCount: z.number().int().optional() }).optional(),
+        }),
         protectedRanges: z.array(z.object({ description: z.string().optional() })).optional(),
       }),
     )
@@ -134,12 +143,43 @@ export function googleSheetsClient(
       throw new SheetsError("not_found", "No existe una planilla con ese enlace.");
     }
     if (!response.ok) {
-      throw new SheetsError("api", `Google Sheets respondió ${response.status}.`);
+      throw new SheetsError("api", `Google Sheets respondió ${response.status}.`, response.status);
     }
     return response.json();
   }
 
   const sheetUrl = (id: string) => `${API}/${encodeURIComponent(id)}`;
+
+  /**
+   * Una hoja nueva trae 1.000 filas y Google rechaza (400) escribir más abajo.
+   * Agranda las pestañas que se queden cortas; devuelve si agrandó alguna.
+   */
+  async function growTabs(spreadsheetId: string, rows: readonly SheetWrite[]): Promise<boolean> {
+    const fields = "sheets(properties(sheetId,title,gridProperties(rowCount)))";
+    const meta = metadataSchema.parse(
+      await call(`${sheetUrl(spreadsheetId)}?fields=${encodeURIComponent(fields)}`, {
+        method: "GET",
+      }),
+    );
+    const requests = meta.sheets.flatMap(({ properties: p }) => {
+      const needed = Math.max(0, ...rows.filter((r) => r.tab === p.title).map((r) => r.rowNumber));
+      const missing = needed - (p.gridProperties?.rowCount ?? needed);
+      return missing > 0
+        ? [
+            {
+              appendDimension: {
+                sheetId: p.sheetId,
+                dimension: "ROWS",
+                length: missing + SPARE_ROWS,
+              },
+            },
+          ]
+        : [];
+    });
+    if (requests.length === 0) return false;
+    await call(`${sheetUrl(spreadsheetId)}:batchUpdate`, { method: "POST", body: { requests } });
+    return true;
+  }
 
   return {
     serviceAccountEmail: account.email,
@@ -204,13 +244,21 @@ export function googleSheetsClient(
 
     async writeRows(spreadsheetId, rows) {
       if (rows.length === 0) return;
-      await call(`${sheetUrl(spreadsheetId)}/values:batchUpdate`, {
-        method: "POST",
-        body: {
-          valueInputOption: "RAW",
-          data: rows.map((r) => ({ range: a1(r.tab, r.rowNumber), values: [r.values] })),
-        },
-      });
+      const write = () =>
+        call(`${sheetUrl(spreadsheetId)}/values:batchUpdate`, {
+          method: "POST",
+          body: {
+            valueInputOption: "RAW",
+            data: rows.map((r) => ({ range: a1(r.tab, r.rowNumber), values: [r.values] })),
+          },
+        });
+      try {
+        await write();
+      } catch (error) {
+        const outOfGrid = error instanceof SheetsError && error.httpStatus === 400;
+        if (!outOfGrid || !(await growTabs(spreadsheetId, rows))) throw error;
+        await write();
+      }
     },
   };
 }
